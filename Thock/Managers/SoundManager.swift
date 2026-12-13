@@ -474,6 +474,7 @@ final class SoundManager {
             AudioQueueStop(queue, true)
             AudioQueueDispose(queue, true)
         }
+        restoreDeviceBufferSize()
     }
     
     // MARK: - Idle Timeout Management
@@ -542,6 +543,8 @@ final class SoundManager {
             
             let timeoutSeconds = SettingsEngine.shared.getIdleTimeoutSeconds()
             Logger.audio.info("Audio queue stopped after \(timeoutSeconds)s idle")
+            // Not playing, so the device can have its own buffer size back until the next sound
+            restoreDeviceBufferSize()
         } else {
             Logger.audio.error("Failed to stop audio queue: \(status)")
         }
@@ -567,6 +570,17 @@ final class SoundManager {
         guard stillValid else {
             Logger.audio.debug("Queue was reinitialized, aborting restart")
             return
+        }
+        
+        // Take the device's buffer size again, it was given back at idle stop
+        if let deviceID = getPreferredOutputDeviceID() {
+            let effective = applyDeviceBufferSize(deviceID)
+            if effective != framesPerBuffer {
+                // The queue's buffers no longer match a hardware cycle, rebuild them
+                Logger.audio.info("Device buffer is now \(effective) frames, queue has \(self.framesPerBuffer), reinitializing")
+                reinitializeAudioQueue(with: currentBufferSize)
+                return
+            }
         }
         
         // Re-prime all buffers
@@ -652,35 +666,164 @@ final class SoundManager {
     }
     
     // MARK: - Low-Latency Configuration
+
+    /// Device whose IO buffer size Thock changed and the size it had before, so it can be put back
+    /// once Thock stops using that device (device switch, idle stop, quit). The HAL scopes this
+    /// property to the process on current macOS and drops it when Thock exits, but while Thock runs
+    /// a stale override would keep the device cycling at Thock's size after Thock moved on, so it is
+    /// restored explicitly. Guarded by audioLifecycleLock.
+    private var deviceBufferOverride: (deviceID: AudioDeviceID, originalFrames: UInt32)?
+
     private func configureLowLatencyAudio() {
-        guard let preferredDeviceID = getPreferredOutputDeviceID() else {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+
+        guard let deviceID = getPreferredOutputDeviceID() else {
             Logger.audio.error("Cannot configure audio: preferred output device unavailable")
+            restoreDeviceBufferSize()
             return
         }
-        let defaultDeviceID = preferredDeviceID
-        
-        var bufferSize: UInt32 = currentBufferSize
-        var bufferAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyBufferFrameSize,
+
+        if let override = deviceBufferOverride, override.deviceID != deviceID {
+            restoreDeviceBufferSize()
+        }
+
+        // The queue's buffers follow the size the device actually runs at: a queue holding fewer
+        // frames than one hardware cycle underruns every cycle and plays nothing (issue #186)
+        framesPerBuffer = applyDeviceBufferSize(deviceID)
+        measureHardwareLatency(deviceID: deviceID)
+    }
+
+    /// Asks the device for the user's buffer size, clamped to what the device and its transport
+    /// can sustain. Returns the size the device runs at afterwards.
+    @discardableResult
+    private func applyDeviceBufferSize(_ deviceID: AudioDeviceID) -> UInt32 {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+
+        let requested = currentBufferSize
+        let transportType = readTransportType(deviceID)
+        let decision = DeviceBufferSizing.effectiveFrames(
+            requested: requested,
+            range: readBufferFrameSizeRange(deviceID),
+            transportType: transportType
+        )
+
+        switch decision.adjustment {
+        case .none:
+            break
+        case .wirelessFloor:
+            Logger.audio.notice("Wireless output: raising buffer from \(requested) to \(decision.frames) frames, smaller buffers go silent over Bluetooth/AirPlay")
+        case .deviceRange:
+            Logger.audio.notice("Output device does not support \(requested) frames, using \(decision.frames) frames")
+        }
+
+        let current = readBufferFrameSize(deviceID)
+        if current != decision.frames {
+            let status = writeBufferFrameSize(decision.frames, to: deviceID)
+            if status == noErr {
+                if deviceBufferOverride == nil, let current {
+                    deviceBufferOverride = (deviceID, current)
+                }
+            } else {
+                // Leave the device as it was rather than guessing, the queue follows its size below
+                Logger.audio.error("Setting hardware buffer to \(decision.frames) frames failed (\(status)), keeping the device's \(current.map(String.init) ?? "unknown") frames")
+            }
+        }
+
+        let effective = readBufferFrameSize(deviceID) ?? current ?? decision.frames
+        let latencyMs = (Double(effective) / sampleRate) * 1000.0
+        if effective != requested {
+            Logger.audio.notice("Hardware buffer: \(effective) frames (~\(String(format: "%.1f", latencyMs))ms), latency setting asked for \(requested) frames")
+        } else {
+            Logger.audio.info("Hardware buffer configured: \(effective) frames (~\(String(format: "%.1f", latencyMs))ms)")
+        }
+        return effective
+    }
+
+    /// Puts back the buffer size Thock found on the device it last configured
+    private func restoreDeviceBufferSize() {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+
+        guard let override = deviceBufferOverride else { return }
+        deviceBufferOverride = nil
+
+        // A device that went away takes its setting with it
+        guard isDeviceValid(override.deviceID) else { return }
+
+        let status = writeBufferFrameSize(override.originalFrames, to: override.deviceID)
+        if status == noErr {
+            Logger.audio.info("Restored device buffer to \(override.originalFrames) frames")
+        } else {
+            Logger.audio.warning("Restoring device buffer to \(override.originalFrames) frames failed: \(status)")
+        }
+    }
+
+    /// Stops playback and gives the output device its own buffer size back, for app termination
+    func releaseOutputDevice() {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+
+        queueStateLock.lock()
+        audioQueueGeneration += 1
+        let queue = audioQueue
+        audioQueue = nil
+        audioBuffers = []
+        isQueueRunning = false
+        isReady = false
+        queueStateLock.unlock()
+
+        if let queue {
+            AudioQueueStop(queue, true)
+            AudioQueueDispose(queue, true)
+        }
+        restoreDeviceBufferSize()
+    }
+
+    private static let bufferFrameSizeAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyBufferFrameSize,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    private func readBufferFrameSize(_ deviceID: AudioDeviceID) -> UInt32? {
+        var address = Self.bufferFrameSizeAddress
+        var frames: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &frames)
+        return status == noErr && frames > 0 ? frames : nil
+    }
+
+    private func writeBufferFrameSize(_ frames: UInt32, to deviceID: AudioDeviceID) -> OSStatus {
+        var address = Self.bufferFrameSizeAddress
+        var value = frames
+        return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
+    }
+
+    private func readBufferFrameSizeRange(_ deviceID: AudioDeviceID) -> ClosedRange<UInt32>? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyBufferFrameSizeRange,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        
-        let bufferStatus = AudioObjectSetPropertyData(
-            defaultDeviceID,
-            &bufferAddress,
-            0,
-            nil,
-            UInt32(MemoryLayout<UInt32>.size),
-            &bufferSize
+        var range = AudioValueRange()
+        var size = UInt32(MemoryLayout<AudioValueRange>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &range)
+        guard status == noErr else { return nil }
+        return DeviceBufferSizing.frameRange(minimum: range.mMinimum, maximum: range.mMaximum)
+    }
+
+    private func readTransportType(_ deviceID: AudioDeviceID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
         )
-        
-        if bufferStatus == noErr {
-            let latencyMs = (Double(currentBufferSize) / sampleRate) * 1000.0
-            Logger.audio.info("Hardware buffer configured: \(self.currentBufferSize) frames (~\(String(format: "%.1f", latencyMs))ms)")
-        }
-        
-        measureHardwareLatency(deviceID: defaultDeviceID)
+        var transportType: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &transportType)
+        return status == noErr ? transportType : nil
     }
     
     // MARK: - Audio Queue Creation

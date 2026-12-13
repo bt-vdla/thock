@@ -49,6 +49,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         keyboardEventTracker?.stopTracking()
         mouseEventTracker?.stopTracking()
         PipeListenerService.shared.cleanUp()
+        // Hand the output device its own IO buffer size back
+        SoundManager.shared.releaseOutputDevice()
     }
     
     // MARK: - MenuBarControllerDelegate
