@@ -2,7 +2,7 @@ import Foundation
 
 /// First-in first-out queue over storage allocated once, when it is created. Pushing and popping
 /// never allocate, so the render thread can use it. It does no synchronisation of its own: the
-/// owner guards it, SoundManager hands voices between threads through rings under a lock the
+/// owner guards it, VoiceMixer hands voices between threads through rings under a lock the
 /// render thread only ever tries.
 ///
 /// Meant for plain values (no class references), so moving an element in or out never retains,
