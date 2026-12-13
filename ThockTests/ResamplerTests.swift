@@ -49,4 +49,28 @@ struct ResamplerTests {
         #expect(output.count == 8)
         #expect(output.allSatisfy { abs($0 - 1) < 0.0001 })
     }
+
+    @Test func endsCleanlyAtANonUnityRate() {
+        // A 48 kHz source on a 44.1 kHz output steps past whole frames and lands short of the end
+        let rate = 48000.0 / 44100.0
+        let source = (0..<10).map(Float.init)
+        var output = [Float](repeating: 0, count: 16)
+        var position = 0.0
+        let written = source.withUnsafeBufferPointer { pcm in
+            output.withUnsafeMutableBufferPointer { out in
+                Resampler.mix(source: pcm, channels: 1, frameCount: source.count, position: &position, rate: rate,
+                              into: out.baseAddress!, outChannels: 1, outFrames: 16, gains: (1, 1))
+            }
+        }
+
+        #expect(written == Int((Double(source.count) / rate).rounded(.up)))
+        #expect(position >= Double(source.count))
+        // A ramp is exact wherever the curve has both real neighbours
+        for index in 0..<written where Double(index) * rate <= Double(source.count - 3) {
+            #expect(abs(output[index] - Float(Double(index) * rate)) < 0.0001)
+        }
+        // The last output frame falls on the final source frame and holds it rather than reading past it
+        #expect(output[written - 1] == 9)
+        #expect(output[written...].allSatisfy { $0 == 0 })
+    }
 }

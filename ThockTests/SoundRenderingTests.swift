@@ -3,6 +3,67 @@ import Testing
 @testable import Thock
 
 struct SoundRenderingTests {
+    /// Frames of output that carry signal when one sound is rendered on its own
+    private func renderedFrames(of sound: SoundManager.PCMSound) -> Int {
+        let manager = SoundManager(audioOutputEnabled: false)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        var output = [Float](repeating: 0, count: 1024)
+        output.withUnsafeMutableBufferPointer {
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 512)
+        }
+        return stride(from: 0, to: output.count, by: 2).filter { output[$0] != 0 }.count
+    }
+
+    // The offline manager renders at 44.1 kHz
+    @Test func soundsPlayAtTheirRecordedSampleRate() {
+        let samples = [Float](repeating: 0.8, count: 200)
+        #expect(renderedFrames(of: .init(data: samples, frameCount: 100, sampleRate: 44100)) == 100)
+        #expect(renderedFrames(of: .init(data: samples, frameCount: 100, sampleRate: 22050)) == 200)
+        #expect(renderedFrames(of: .init(data: samples, frameCount: 100, sampleRate: 88200)) == 50)
+        #expect(renderedFrames(of: .init(data: samples, frameCount: 100)) == 100)
+    }
+
+    @Test func stepScalesThePitchRateBySampleRateRatio() {
+        typealias Voice = SoundManager.ActiveSound
+        #expect(Voice.step(rate: 1, soundSampleRate: 48000, outputSampleRate: 48000) == 1)
+        #expect(Voice.step(rate: 1.25, soundSampleRate: 44100, outputSampleRate: 44100) == 1.25)
+        #expect(Voice.step(rate: 1.1, soundSampleRate: nil, outputSampleRate: 48000) == 1.1)
+        #expect(Voice.step(rate: 1, soundSampleRate: 0, outputSampleRate: 48000) == 1)
+        #expect(abs(Voice.step(rate: 1, soundSampleRate: 44100, outputSampleRate: 48000) - 0.91875) < 1e-12)
+        #expect(abs(Voice.step(rate: 2, soundSampleRate: 96000, outputSampleRate: 48000) - 4) < 1e-12)
+    }
+
+    @Test func keepsFractionalPositionAcrossRenderBlocks() {
+        // A 48 kHz sound on the 44.1 kHz offline output: most output frames fall between source frames
+        let frameCount = 300
+        let ramp = (0..<frameCount).map { 0.1 + Float($0) * 0.001 }
+        let sound = SoundManager.PCMSound(data: ramp.flatMap { [$0, -$0] }, frameCount: frameCount, sampleRate: 48000)
+        let manager = SoundManager(audioOutputEnabled: false)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+
+        let blockFrames = 64
+        var output = [Float](repeating: 0, count: 5 * blockFrames * 2)
+        output.withUnsafeMutableBufferPointer { buffer in
+            for block in 0..<5 {
+                manager.renderSamples(into: buffer.baseAddress! + block * blockFrames * 2, frameCount: blockFrames)
+            }
+        }
+
+        let step = 48000.0 / 44100.0
+        let gain = output[0] / ramp[0]
+        let playedFrames = Int((Double(frameCount) / step).rounded(.up))
+        for frame in 0..<(5 * blockFrames) {
+            let position = Double(frame) * step
+            if frame >= playedFrames {
+                #expect(output[frame * 2] == 0, "The sound ends after \(playedFrames) frames")
+            } else if position >= 1, position <= Double(frameCount - 2) {
+                let expected = (0.1 + Float(position) * 0.001) * gain
+                #expect(abs(output[frame * 2] - expected) < 0.0001)
+                #expect(abs(output[frame * 2 + 1] + expected) < 0.0001)
+            }
+        }
+    }
+
     @Test func recoveryDetachesTheNewestVoiceBeforeTeardownCallbacksRender() throws {
         let manager = SoundManager(audioOutputEnabled: false)
         let older = SoundManager.PCMSound(data: Array(repeating: 0.8, count: 1024), frameCount: 512)
