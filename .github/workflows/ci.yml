@@ -30,3 +30,56 @@ jobs:
             -scheme Thock \
             -destination 'platform=macOS' \
             CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""
+
+  # Compile-only check on the oldest hosted image and the oldest Xcode on it
+  # that can build this project, so a newer SDK on the `test` job cannot hide
+  # a toolchain or SDK problem.
+  #
+  # What this does and does not prove:
+  # - The app's deployment target is macOS 13.5. Swift checks every API use
+  #   against the deployment target at compile time on any SDK, so the `test`
+  #   job already rejects an unguarded macOS 14+ API; this job adds coverage
+  #   for building with an older Xcode/SDK, not for running on an older OS.
+  # - No GitHub-hosted runner runs macOS 13: the macos-13 image was retired in
+  #   late 2025. As far as we know the hosted images today are macos-14,
+  #   macos-15 and macos-26 (check
+  #   https://github.com/actions/runner-images#available-images; this list
+  #   may be out of date). Nothing here runs the app on 13.5 itself; that
+  #   still needs a manual check on a 13.x machine or VM.
+  # - The project needs Xcode 26: Xcode 16 opens it (objectVersion 77) but
+  #   lacks the macOS 26 SDK that the Liquid Glass button styles behind
+  #   `#available(macOS 26, *)` compile against. Xcode 26 needs macOS 15.6
+  #   or later, so the macos-14 image (Xcode 15/16 only) cannot build it.
+  #   macos-15 is therefore the oldest usable image; the step below picks the
+  #   oldest non-beta Xcode 26 installed there instead of hard-coding a
+  #   version the image may drop.
+  build-oldest:
+    name: Build on oldest runner and Xcode
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select oldest installed Xcode 26
+        run: |
+          xcode=$(
+            for app in /Applications/Xcode_26*.app; do
+              case "$app" in *beta*|*Beta*|*_RC*|*Release_Candidate*) continue ;; esac
+              [ -d "$app" ] && realpath "$app"
+            done | sort -u | sort -V | head -n 1
+          )
+          if [ -z "$xcode" ]; then
+            echo "::error::No Xcode 26 found on this image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+
+      - name: Build app and tests (no tests are run)
+        run: |
+          xcodebuild build-for-testing \
+            -project Thock.xcodeproj \
+            -scheme Thock \
+            -destination 'platform=macOS' \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""
