@@ -28,6 +28,8 @@ final class SettingsManager {
     static let defaultKeyOverlayTheme: String = "dark"
     static let defaultKeyOverlayMode: String = "keyboard"
     static let defaultKeyOverlayHudPosition: String = "center"
+    static let defaultAppFilterMode: AppFilterMode = .off
+    static let defaultAppFilterBundleIDs: [String] = []
     
     
     private init() {}
@@ -136,6 +138,18 @@ final class SettingsManager {
         set { UserDefaults.autoEnableOnHeadphone = newValue }
     }
     
+    /// How the chosen app list filters key and mouse sounds.
+    var appFilterMode: AppFilterMode {
+        get { UserDefaults.appFilterMode }
+        set { UserDefaults.appFilterMode = newValue }
+    }
+    
+    /// Bundle identifiers of the apps in the filter list, in the order they were added.
+    var appFilterBundleIDs: [String] {
+        get { UserDefaults.appFilterBundleIDs }
+        set { UserDefaults.appFilterBundleIDs = newValue }
+    }
+    
     /// Whether keyboard cleaning mode is active. NOT PERSISTED
     var isCleaningMode: Bool {
         get { UtilityManager.shared.isCleaningMode }
@@ -210,6 +224,8 @@ private extension UserDefaults {
         static let keyOverlayTheme = "keyOverlayTheme"
         static let keyOverlayMode = "keyOverlayMode"
         static let keyOverlayHudPosition = "keyOverlayHudPosition"
+        static let appFilterMode = "appFilterMode"
+        static let appFilterBundleIDs = "appFilterBundleIDs"
     }
     
     static var openAtLogin: Bool {
@@ -498,5 +514,23 @@ private extension UserDefaults {
         set {
             standard.set(newValue, forKey: Keys.keyOverlayHudPosition)
         }
+    }
+    
+    static var appFilterMode: AppFilterMode {
+        get {
+            guard let raw = standard.string(forKey: Keys.appFilterMode),
+                  let mode = AppFilterMode(rawValue: raw) else {
+                return SettingsManager.defaultAppFilterMode
+            }
+            return mode
+        }
+        set {
+            standard.set(newValue.rawValue, forKey: Keys.appFilterMode)
+        }
+    }
+    
+    static var appFilterBundleIDs: [String] {
+        get { standard.stringArray(forKey: Keys.appFilterBundleIDs) ?? SettingsManager.defaultAppFilterBundleIDs }
+        set { standard.set(newValue, forKey: Keys.appFilterBundleIDs) }
     }
 }

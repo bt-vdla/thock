@@ -2765,4 +2765,214 @@ struct L10n {
         }
         return String(format: format, current, total)
     }
+
+    // MARK: - App Filter
+
+    static var apps: String {
+        switch lang {
+        case .english: return "Apps"
+        case .spanish: return "Apps"
+        case .french: return "Applications"
+        case .chinese: return "应用"
+        case .japanese: return "アプリ"
+        case .german: return "Apps"
+        case .vietnamese: return "Ứng dụng"
+        case .italian: return "App"
+        case .portuguese: return "Apps"
+        case .russian: return "Приложения"
+        case .polish: return "Aplikacje"
+        }
+    }
+
+    static var appFilterSection: String {
+        switch lang {
+        case .english: return "Sounds per App"
+        case .spanish: return "Sonido por app"
+        case .french: return "Sons par application"
+        case .chinese: return "按应用播放声音"
+        case .japanese: return "アプリごとのサウンド"
+        case .german: return "Töne pro App"
+        case .vietnamese: return "Âm thanh theo ứng dụng"
+        case .italian: return "Suoni per app"
+        case .portuguese: return "Sons por app"
+        case .russian: return "Звуки по приложениям"
+        case .polish: return "Dźwięki w aplikacjach"
+        }
+    }
+
+    static var appFilterPlaySounds: String {
+        switch lang {
+        case .english: return "Play sounds"
+        case .spanish: return "Reproducir sonidos"
+        case .french: return "Jouer les sons"
+        case .chinese: return "播放声音"
+        case .japanese: return "サウンドを再生"
+        case .german: return "Töne abspielen"
+        case .vietnamese: return "Phát âm thanh"
+        case .italian: return "Riproduci suoni"
+        case .portuguese: return "Reproduzir sons"
+        case .russian: return "Воспроизводить звуки"
+        case .polish: return "Odtwarzaj dźwięki"
+        }
+    }
+
+    static var appFilterPlaySoundsSubtitle: String {
+        switch lang {
+        case .english: return "Key and mouse sounds follow the app in front."
+        case .spanish: return "Los sonidos de teclas y ratón siguen a la app en primer plano."
+        case .french: return "Les sons du clavier et de la souris suivent l'application au premier plan."
+        case .chinese: return "按键和鼠标声音取决于前台应用。"
+        case .japanese: return "キーとマウスのサウンドは最前面のアプリに従います。"
+        case .german: return "Tasten- und Maustöne richten sich nach der App im Vordergrund."
+        case .vietnamese: return "Âm thanh phím và chuột tuân theo ứng dụng đang ở phía trước."
+        case .italian: return "I suoni di tasti e mouse seguono l'app in primo piano."
+        case .portuguese: return "Os sons de teclas e rato seguem a app em primeiro plano."
+        case .russian: return "Звуки клавиш и мыши зависят от активного приложения."
+        case .polish: return "Dźwięki klawiszy i myszy zależą od aplikacji na pierwszym planie."
+        }
+    }
+
+    static var appFilterEverywhere: String {
+        switch lang {
+        case .english: return "In all apps"
+        case .spanish: return "En todas las apps"
+        case .french: return "Dans toutes les applications"
+        case .chinese: return "在所有应用中"
+        case .japanese: return "すべてのアプリで"
+        case .german: return "In allen Apps"
+        case .vietnamese: return "Trong mọi ứng dụng"
+        case .italian: return "In tutte le app"
+        case .portuguese: return "Em todas as apps"
+        case .russian: return "Во всех приложениях"
+        case .polish: return "We wszystkich aplikacjach"
+        }
+    }
+
+    static var appFilterExceptChosen: String {
+        switch lang {
+        case .english: return "In all apps except these"
+        case .spanish: return "En todas las apps excepto estas"
+        case .french: return "Partout sauf dans ces applications"
+        case .chinese: return "除这些应用外的所有应用"
+        case .japanese: return "これらのアプリ以外すべて"
+        case .german: return "In allen Apps außer diesen"
+        case .vietnamese: return "Mọi ứng dụng trừ những ứng dụng này"
+        case .italian: return "In tutte le app tranne queste"
+        case .portuguese: return "Em todas as apps exceto estas"
+        case .russian: return "Во всех, кроме этих"
+        case .polish: return "We wszystkich oprócz tych"
+        }
+    }
+
+    static var appFilterOnlyChosen: String {
+        switch lang {
+        case .english: return "Only in these apps"
+        case .spanish: return "Solo en estas apps"
+        case .french: return "Uniquement dans ces applications"
+        case .chinese: return "仅在这些应用中"
+        case .japanese: return "これらのアプリのみ"
+        case .german: return "Nur in diesen Apps"
+        case .vietnamese: return "Chỉ trong những ứng dụng này"
+        case .italian: return "Solo in queste app"
+        case .portuguese: return "Apenas nestas apps"
+        case .russian: return "Только в этих приложениях"
+        case .polish: return "Tylko w tych aplikacjach"
+        }
+    }
+
+    static var appFilterChosenApps: String {
+        switch lang {
+        case .english: return "Chosen Apps"
+        case .spanish: return "Apps elegidas"
+        case .french: return "Applications choisies"
+        case .chinese: return "已选应用"
+        case .japanese: return "選択したアプリ"
+        case .german: return "Ausgewählte Apps"
+        case .vietnamese: return "Ứng dụng đã chọn"
+        case .italian: return "App scelte"
+        case .portuguese: return "Apps escolhidas"
+        case .russian: return "Выбранные приложения"
+        case .polish: return "Wybrane aplikacje"
+        }
+    }
+
+    static var appFilterEmpty: String {
+        switch lang {
+        case .english: return "No apps chosen yet. Until you add one, sounds play in all apps."
+        case .spanish: return "Aún no hay apps elegidas. Hasta que añadas una, los sonidos suenan en todas."
+        case .french: return "Aucune application choisie. Tant que vous n'en ajoutez pas, les sons sont joués partout."
+        case .chinese: return "尚未选择应用。添加应用之前，所有应用中都会播放声音。"
+        case .japanese: return "アプリがまだ選択されていません。追加するまで、すべてのアプリでサウンドが鳴ります。"
+        case .german: return "Noch keine Apps ausgewählt. Bis du eine hinzufügst, sind Töne in allen Apps aktiv."
+        case .vietnamese: return "Chưa chọn ứng dụng nào. Cho đến khi bạn thêm, âm thanh sẽ phát trong mọi ứng dụng."
+        case .italian: return "Nessuna app scelta. Finché non ne aggiungi una, i suoni sono attivi in tutte le app."
+        case .portuguese: return "Nenhuma app escolhida. Até adicionar uma, os sons tocam em todas as apps."
+        case .russian: return "Приложения ещё не выбраны. Пока вы не добавите хотя бы одно, звуки играют везде."
+        case .polish: return "Nie wybrano jeszcze aplikacji. Dopóki jakiejś nie dodasz, dźwięki grają wszędzie."
+        }
+    }
+
+    static var appFilterAddRunning: String {
+        switch lang {
+        case .english: return "Add Running App"
+        case .spanish: return "Añadir app abierta"
+        case .french: return "Ajouter une app ouverte"
+        case .chinese: return "添加正在运行的应用"
+        case .japanese: return "起動中のアプリを追加"
+        case .german: return "Laufende App hinzufügen"
+        case .vietnamese: return "Thêm ứng dụng đang chạy"
+        case .italian: return "Aggiungi app aperta"
+        case .portuguese: return "Adicionar app aberta"
+        case .russian: return "Добавить запущенное"
+        case .polish: return "Dodaj uruchomioną"
+        }
+    }
+
+    static var appFilterNoRunningApps: String {
+        switch lang {
+        case .english: return "No other apps are running"
+        case .spanish: return "No hay otras apps abiertas"
+        case .french: return "Aucune autre application ouverte"
+        case .chinese: return "没有其他正在运行的应用"
+        case .japanese: return "他に起動中のアプリはありません"
+        case .german: return "Keine anderen Apps laufen"
+        case .vietnamese: return "Không có ứng dụng nào khác đang chạy"
+        case .italian: return "Nessun'altra app aperta"
+        case .portuguese: return "Nenhuma outra app aberta"
+        case .russian: return "Других запущенных приложений нет"
+        case .polish: return "Brak innych uruchomionych aplikacji"
+        }
+    }
+
+    static var appFilterChooseFile: String {
+        switch lang {
+        case .english: return "Choose App…"
+        case .spanish: return "Elegir app…"
+        case .french: return "Choisir une app…"
+        case .chinese: return "选择应用…"
+        case .japanese: return "アプリを選択…"
+        case .german: return "App auswählen…"
+        case .vietnamese: return "Chọn ứng dụng…"
+        case .italian: return "Scegli app…"
+        case .portuguese: return "Escolher app…"
+        case .russian: return "Выбрать приложение…"
+        case .polish: return "Wybierz aplikację…"
+        }
+    }
+
+    static var appFilterRemove: String {
+        switch lang {
+        case .english: return "Remove"
+        case .spanish: return "Quitar"
+        case .french: return "Retirer"
+        case .chinese: return "移除"
+        case .japanese: return "削除"
+        case .german: return "Entfernen"
+        case .vietnamese: return "Xóa"
+        case .italian: return "Rimuovi"
+        case .portuguese: return "Remover"
+        case .russian: return "Удалить"
+        case .polish: return "Usuń"
+        }
+    }
 }

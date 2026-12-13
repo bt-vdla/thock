@@ -139,6 +139,10 @@ class KeyboardEventTracker {
                 
                 guard let action = soundAction else { return Unmanaged.passUnretained(event) }
                 
+                // Per-app filter (#66). Checked after held-key tracking so a key pressed in a
+                // muted app and released elsewhere can't leave its key marked as held.
+                guard AppFilterService.shared.isSoundAllowed else { return Unmanaged.passUnretained(event) }
+                
                 if SettingsEngine.shared.isIgnoreRapidKeyEventsEnabled(),
                    tracker.isRapid(keyCode: action.keyCode, isKeyDown: action.isKeyDown, at: tracker.currentTime()) {
                     return Unmanaged.passUnretained(event)

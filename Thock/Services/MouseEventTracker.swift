@@ -102,6 +102,11 @@ class MouseEventTracker {
                     return Unmanaged.passUnretained(event)
                 }
                 
+                // Don't play in apps the per-app filter mutes (#66)
+                guard AppFilterService.shared.isSoundAllowed else {
+                    return Unmanaged.passUnretained(event)
+                }
+                
                 // Map CGEventType to MouseButtonEvent and play sound
                 let mouseEvent: MouseButtonEvent?
                 switch type {

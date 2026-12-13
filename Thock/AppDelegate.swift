@@ -127,6 +127,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     }
     
     private func initializeAudioMonitor() {
+        _ = AppFilterService.shared
         _ = AudioMonitor.shared
         _ = MicrophoneMonitor.shared
     }
