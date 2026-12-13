@@ -3,7 +3,12 @@ name: Thock Release
 on:
   push:
     tags:
-      - '*'
+      - '[0-9]*.[0-9]*.[0-9]*'
+
+# Two pushes of the same tag must not race each other to the release and the cask.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -21,6 +26,30 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.2'
+
+      # Fail before the archive, signing and notarization rather than after them.
+      - name: Validate tag, app version and release notes
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Error: expected a plain version tag such as 1.24.0, got '$VERSION'" >&2
+            exit 1
+          fi
+
+          xcodebuild -scheme Thock -configuration Release -showBuildSettings -json \
+            -clonedSourcePackagesDirPath build/SourcePackages > "$RUNNER_TEMP/settings.json"
+          APP_VERSION=$(python3 -c 'import json,sys; print(next(x["buildSettings"]["MARKETING_VERSION"] for x in json.load(open(sys.argv[1])) if x["target"] == "Thock"))' "$RUNNER_TEMP/settings.json")
+          if [ "$APP_VERSION" != "$VERSION" ]; then
+            echo "Error: tag '$VERSION' does not match the app's Release MARKETING_VERSION '$APP_VERSION'" >&2
+            exit 1
+          fi
+
+          if [ ! -f "docs/releases/$VERSION.md" ]; then
+            echo "Error: release notes not found at docs/releases/$VERSION.md" >&2
+            exit 1
+          fi
 
       - name: Build Archive
         run: |
@@ -230,18 +259,38 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
           SHA: ${{ steps.sha.outputs.sha }}
         run: |
-          git config --global user.email "release@thockapp.com"
-          git config --global user.name "Thock Release"
+          set -euo pipefail
+
+          BRANCH="bump-$VERSION"
+          REPO="kamillobinski/homebrew-thock"
 
           gh auth setup-git
-          git clone https://github.com/kamillobinski/homebrew-thock.git
+          git clone "https://github.com/$REPO.git"
           cd homebrew-thock
-          git checkout -b "bump-$VERSION"
+          git config user.email "release@thockapp.com"
+          git config user.name "Thock Release"
+
+          # A rerun finds the branch from the earlier attempt: continue on it.
+          if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
+            git checkout -b "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -b "$BRANCH"
+          fi
 
           sed -i '' "s|version \".*\"|version \"$VERSION\"|" Casks/thock.rb
           sed -i '' "s|sha256 \".*\"|sha256 \"$SHA\"|" Casks/thock.rb
 
+          # A rerun rebuilds the zip with a new hash: push it to the existing branch,
+          # and skip the commit when nothing changed.
           git add Casks/thock.rb
-          git commit -m "chore: bump cask to $VERSION"
-          git push origin "bump-$VERSION"
-          gh pr create --title "chore: bump cask to $VERSION" --body "Automated Thock cask version bump." --head "bump-$VERSION"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump cask to $VERSION"
+            git push origin "$BRANCH"
+          fi
+
+          # Open the pull request once, and only if the branch differs from the default branch.
+          OPEN=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq 'length')
+          if [ "$OPEN" -eq 0 ] && ! git diff --quiet origin/HEAD -- Casks/thock.rb; then
+            gh pr create --repo "$REPO" --title "chore: bump cask to $VERSION" \
+              --body "Automated Thock cask version bump." --head "$BRANCH"
+          fi

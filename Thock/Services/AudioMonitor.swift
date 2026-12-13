@@ -13,6 +13,11 @@ import AppKit
  which can unexpectedly launch apps on some macOS versions. If no monitored apps are running, the `osascript`
  call is skipped entirely.
  
+ The subprocess is blocking, so polling runs on a private queue rather than the main run loop: the main run
+ loop also hosts the event taps and the UI, and blocking it for an `osascript` round trip delayed both.
+ Each polling session has a generation number, so a query that was already running when polling stopped
+ (or restarted) can never publish into the next session.
+
  The monitor polls at a set interval (`3.0` seconds) to update the `isMusicAppPlaying` property.
  */
 class AudioMonitor {
@@ -20,16 +25,20 @@ class AudioMonitor {
     static let shared = AudioMonitor()
     
     /// A boolean property indicating whether music is currently playing in the Music app.
-    private(set) var isMusicAppPlaying: Bool {
-        get { stateLock.withLock { musicAppPlaying } }
-        set { stateLock.withLock { musicAppPlaying = newValue } }
-    }
+    var isMusicAppPlaying: Bool { state.isPlaying }
 
-    private let stateLock = NSLock()
-    private var musicAppPlaying = false
-    
-    /// The timer responsible for periodically polling the Music app's player state.
-    private var timer: Timer?
+    /// Thread-safe, generation-gated playback state. Read from any thread.
+    private let state = MusicPlaybackState()
+
+    /// The timer responsible for periodically polling the music apps' player state.
+    /// Only touched on the main thread.
+    private var timer: DispatchSourceTimer?
+
+    /// Serial queue the blocking `osascript` query runs on.
+    private let pollingQueue = DispatchQueue(
+        label: "dev.kamillobinski.Thock.audio-monitor",
+        qos: .utility
+    )
     
     /// Bundle identifiers for monitored music apps.
     private let monitoredApps: [(bundleId: String, scriptBlock: String)] = [
@@ -41,35 +50,42 @@ class AudioMonitor {
     private init() {
         // Listen for setting changes to start/stop polling dynamically
         NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleSettingsChanged),
-            name: .settingsDidChange,
-            object: nil
-        )
-        // Start polling on init if enabled
+            forName: .settingsDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleSettingsChanged()
+        }
+
+        // Start polling on init if enabled. The timer's first fire is immediate,
+        // so this doubles as the initial check.
         if SettingsEngine.shared.isAutoMuteOnMusicPlaybackEnabled() {
             startPolling()
-            // Do the first check right after init completes
-            DispatchQueue.main.async {
-                self.isMusicAppPlaying = self.queryAllAudioApps()
-            }
         }
     }
     
-    /// Starts the timer to periodically poll the Music app's player state.
+    /// Starts the timer to periodically poll the music apps' player state.
     private func startPolling() {
         stopPolling() // Clearing any prev timer
-        timer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { _ in
-            self.isMusicAppPlaying = self.queryAllAudioApps()
+        let generation = state.currentGeneration
+
+        let timer = DispatchSource.makeTimerSource(queue: pollingQueue)
+        timer.schedule(deadline: .now(), repeating: 3.0, leeway: .milliseconds(250))
+        timer.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            // Blocks until osascript exits, so it must stay off the main run loop.
+            let isPlaying = self.queryAllAudioApps()
+            self.state.publish(isPlaying, generation: generation)
         }
-        RunLoop.main.add(timer!, forMode: .common)
+        timer.resume()
+        self.timer = timer
     }
     
     /// Stops the polling timer and resets the player state.
     func stopPolling() {
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
-        isMusicAppPlaying = false
+        state.reset()
     }
     
     /// Queries all music apps player state using an `osascript` subprocess.
@@ -112,8 +128,41 @@ class AudioMonitor {
     }
     
     /// Handles setting changes by starting or stopping the polling timer.
-    @objc private func handleSettingsChanged() {
+    private func handleSettingsChanged() {
         let shouldPoll = SettingsEngine.shared.isAutoMuteOnMusicPlaybackEnabled()
         shouldPoll ? startPolling() : stopPolling()
+    }
+}
+
+/// Whether a monitored music app is playing, as last reported by the current polling session.
+///
+/// `reset()` starts a new generation and clears the value; a result published with an older
+/// generation (a query that was in flight when polling stopped or restarted) is dropped.
+final class MusicPlaybackState {
+    private let lock = NSLock()
+    private var playing = false
+    private var generation: UInt64 = 0
+
+    var isPlaying: Bool { lock.withLock { playing } }
+
+    var currentGeneration: UInt64 { lock.withLock { generation } }
+
+    /// Records a poll result if it belongs to the current generation.
+    /// - Returns: `true` if the value was accepted.
+    @discardableResult
+    func publish(_ isPlaying: Bool, generation: UInt64) -> Bool {
+        lock.withLock {
+            guard generation == self.generation else { return false }
+            playing = isPlaying
+            return true
+        }
+    }
+
+    /// Clears the value and invalidates every result still in flight.
+    func reset() {
+        lock.withLock {
+            generation &+= 1
+            playing = false
+        }
     }
 }
