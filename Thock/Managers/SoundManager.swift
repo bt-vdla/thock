@@ -3,6 +3,7 @@ import AudioToolbox
 import AVFoundation
 import CoreAudio
 import OSLog
+import os
 import Accelerate
 
 final class SoundManager {
@@ -17,19 +18,22 @@ final class SoundManager {
     // MARK: - State
     private(set) var isReady = false
     
-    // MARK: - Audio Queue State
-    // Serialize queue lifetime operations. Render callbacks must not take this lock:
-    // synchronous Stop/Dispose waits for callbacks before buffers/formats are replaced.
+    // MARK: - Audio Output State
+    // Serialize output lifetime operations. Render callbacks must not take this lock:
+    // synchronous Stop/Dispose waits for callbacks before formats are replaced.
     private let audioLifecycleLock = NSRecursiveLock()
-    private var audioQueue: AudioQueueRef?
-    private let numberOfBuffers = 3
-    private var audioBuffers: [AudioQueueBufferRef] = []
-    private var isQueueRunning = false
-    private var audioQueueGeneration: UInt64 = 0 // Incremented on each reinitialization to detect stale references
+    /// HAL output unit. Its render callback runs inside the device's IO cycle, so a new voice
+    /// reaches the device in the next buffer with nothing queued ahead of it (an AudioQueue kept
+    /// three buffers in flight in front of every sound).
+    private var outputUnit: AudioUnit?
+    /// Largest cycle the unit was initialized to render, MaximumFramesPerSlice
+    private var outputUnitMaxFrames: UInt32 = 0
+    private var isOutputRunning = false
+    private var outputGeneration: UInt64 = 0 // Incremented on each reinitialization to detect stale references
     private var initRetryCount: Int = 0
     private var idleTimeoutTimer: DispatchSourceTimer?
     private let timerLock = NSLock()
-    private let queueStateLock = NSLock() // Protects audioQueue, isQueueRunning, isReady, initRetryCount and audioQueueGeneration
+    private let queueStateLock = NSLock() // Protects outputUnit, isOutputRunning, isReady, initRetryCount and outputGeneration
     
     private let playbackRecovery = PlaybackRecoveryGuard()
 
@@ -58,7 +62,9 @@ final class SoundManager {
     private var soundLibrary: [String: PCMSound] = [:]
     private var mouseSoundLibrary: [MouseButtonEvent: [PCMSound]] = [:]
     private var activeSounds: [ActiveSound] = []
-    private let activeSoundsLock = NSLock()
+    // The render callback takes this lock and the volume lock on the device's realtime IO
+    // thread. Unfair locks hand that thread's priority to whoever holds them.
+    private let activeSoundsLock = OSAllocatedUnfairLock()
     
     // MARK: - Spatial Audio (guarded by activeSoundsLock)
     private var spatialRenderer: SpatialRenderer?
@@ -71,7 +77,7 @@ final class SoundManager {
     // MARK: - Volume Control
     private var volumeLevels = VolumeLevels(master: 0.5)
     private var softClippingEnabled = SettingsEngine.shared.isSoftClippingEnabled()
-    private let volumeLock = NSLock()
+    private let volumeLock = OSAllocatedUnfairLock()
     
     // MARK: - Models
     final class PCMSound {
@@ -161,7 +167,7 @@ final class SoundManager {
         setupAudioFormat()
         configureLowLatencyAudio()
         rebuildSpatialRenderer()
-        createAudioQueue()
+        createOutputUnit()
         
         // Listen for settings changes
         NotificationCenter.default.addObserver(
@@ -231,7 +237,7 @@ final class SoundManager {
         
         // Handle buffer size change
         if newBufferSize != currentBufferSize {
-            reinitializeAudioQueue(with: newBufferSize)
+            reinitializeAudioOutput(with: newBufferSize)
             return
         }
         
@@ -240,8 +246,8 @@ final class SoundManager {
     }
     
     @objc private func handleAudioDeviceChange() {
-        Logger.audio.info("Audio device selection changed, reinitializing audio queue")
-        reinitializeAudioQueue(with: currentBufferSize)
+        Logger.audio.info("Audio device selection changed, reinitializing audio output")
+        reinitializeAudioOutput(with: currentBufferSize)
         
         updateVolumeFromSettings(postNotification: true)
     }
@@ -249,8 +255,8 @@ final class SoundManager {
     @objc private func handleSystemDefaultDeviceChange() {
         // only if selected "System Default"
         if SettingsEngine.shared.getSelectedAudioDeviceUID() == nil {
-            Logger.audio.info("System default device changed while using System Default, reinitializing audio queue")
-            reinitializeAudioQueue(with: currentBufferSize)
+            Logger.audio.info("System default device changed while using System Default, reinitializing audio output")
+            reinitializeAudioOutput(with: currentBufferSize)
             
             updateVolumeFromSettings(postNotification: true)
         }
@@ -283,8 +289,8 @@ final class SoundManager {
         if AudioDeviceManager.shared.findDevice(byUID: selectedUID) != nil {
             // Device reconnected
             if !ready {
-                Logger.audio.info("Selected device '\(selectedUID)' reconnected, reinitializing audio queue")
-                reinitializeAudioQueue(with: currentBufferSize)
+                Logger.audio.info("Selected device '\(selectedUID)' reconnected, reinitializing audio output")
+                reinitializeAudioOutput(with: currentBufferSize)
                 updateVolumeFromSettings(postNotification: true)
             } else {
                 Logger.audio.debug("Selected device '\(selectedUID)' is available and system is ready")
@@ -292,8 +298,8 @@ final class SoundManager {
         } else {
             // Device disconnected
             if ready {
-                Logger.audio.warning("Selected device '\(selectedUID)' disconnected, reinitializing to clean up audio queue")
-                reinitializeAudioQueue(with: currentBufferSize)
+                Logger.audio.warning("Selected device '\(selectedUID)' disconnected, reinitializing to clean up audio output")
+                reinitializeAudioOutput(with: currentBufferSize)
             } else {
                 Logger.audio.debug("Selected device '\(selectedUID)' is not available and audio was already not ready")
             }
@@ -340,7 +346,7 @@ final class SoundManager {
     private func buildSpatialRendererInBackground() {
         audioLifecycleLock.lock()
         queueStateLock.lock()
-        let generation = audioQueueGeneration
+        let generation = outputGeneration
         queueStateLock.unlock()
         let rate = sampleRate
         let frames = Int(framesPerBuffer)
@@ -349,10 +355,10 @@ final class SoundManager {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self, let renderer = SpatialRenderer.make(sampleRate: rate, maxFrames: frames) else { return }
             
-            // Hold the queue state so a reinit cannot slip between the check and the swap
+            // Hold the output state so a reinit cannot slip between the check and the swap
             self.queueStateLock.lock()
             defer { self.queueStateLock.unlock() }
-            guard self.audioQueueGeneration == generation else { return } // reinit built its own
+            guard self.outputGeneration == generation else { return } // reinit built its own
             
             self.activeSoundsLock.lock()
             if self.spatialEnabled && self.spatialRenderer == nil {
@@ -392,7 +398,7 @@ final class SoundManager {
         }
     }
     
-    private func reinitializeAudioQueue(with newBufferSize: UInt32, isRetry: Bool = false,
+    private func reinitializeAudioOutput(with newBufferSize: UInt32, isRetry: Bool = false,
                                        preservingLatestSound: Bool = false) {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
@@ -406,33 +412,32 @@ final class SoundManager {
         idleTimeoutTimer = nil
         timerLock.unlock()
         
-        // Stop and dispose current audio queue
+        // Stop and dispose the current output unit
         queueStateLock.lock()
-        audioQueueGeneration += 1
-        let queue = audioQueue
+        outputGeneration += 1
+        let unit = outputUnit
         queueStateLock.unlock()
         
         let latestSound = stopPlayback(preservingLatestSound: preservingLatestSound) {
-            if let queue {
-                AudioQueueStop(queue, true)
-                AudioQueueDispose(queue, true)
+            if let unit {
+                Self.dispose(unit)
             }
         }
         
-        // Update queue state
+        // Update output state
         queueStateLock.lock()
         currentBufferSize = newBufferSize
         framesPerBuffer = newBufferSize
-        audioQueue = nil
-        audioBuffers = []
-        isQueueRunning = false
+        outputUnit = nil
+        outputUnitMaxFrames = 0
+        isOutputRunning = false
         isReady = false
         if !isRetry {
             initRetryCount = 0
         }
         queueStateLock.unlock()
         
-        // Reinitialize audio queue
+        // Rebuild the output
         setupAudioFormat()
         configureLowLatencyAudio()
         rebuildSpatialRenderer()
@@ -440,29 +445,29 @@ final class SoundManager {
             enqueue(latestSound.sound, pitchVariation: 0, latencyId: latestSound.latencyId,
                     position: latestSound.position, source: latestSound.source, playbackRate: latestSound.rate)
         }
-        createAudioQueue()
+        createOutputUnit()
         
-        Logger.audio.info("Audio queue reinitialized with buffer size: \(newBufferSize) frames")
+        Logger.audio.info("Audio output reinitialized with buffer size: \(newBufferSize) frames")
     }
 
-    func stopPlayback(preservingLatestSound: Bool, stopQueue: () -> Void) -> ActiveSound? {
+    func stopPlayback(preservingLatestSound: Bool, stopOutput: () -> Void) -> ActiveSound? {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
-        // Immediate Stop can return pending buffers through render callbacks. Detach
-        // voices first so those callbacks cannot consume the one we intend to retain.
+        // A render callback can still run while the unit stops. Detach voices
+        // first so it cannot consume the one we intend to retain.
         activeSoundsLock.lock()
         let latestSound = preservingLatestSound ? activeSounds.last : nil
         activeSounds.removeAll()
         activeSoundsLock.unlock()
         // Never hold the callback's lock across synchronous CoreAudio teardown.
-        stopQueue()
+        stopOutput()
         return latestSound
     }
     
     /// Reinitializes the audio system after wake from sleep.
     func reinitializeAfterWake() {
         Logger.audio.info("Reinitializing audio system after wake from sleep")
-        reinitializeAudioQueue(with: currentBufferSize)
+        reinitializeAudioOutput(with: currentBufferSize)
         updateVolumeFromSettings(postNotification: true)
     }
     
@@ -470,11 +475,17 @@ final class SoundManager {
         outputKindMonitor.update(deviceID: nil)
         NotificationCenter.default.removeObserver(self)
         idleTimeoutTimer?.cancel()
-        if let queue = audioQueue {
-            AudioQueueStop(queue, true)
-            AudioQueueDispose(queue, true)
+        if let unit = outputUnit {
+            Self.dispose(unit)
         }
         restoreDeviceBufferSize()
+    }
+    
+    /// Stops and releases an output unit. Stop returns once its render callback can no longer run.
+    private static func dispose(_ unit: AudioUnit) {
+        AudioOutputUnitStop(unit)
+        AudioUnitUninitialize(unit)
+        AudioComponentInstanceDispose(unit)
     }
     
     // MARK: - Idle Timeout Management
@@ -491,7 +502,7 @@ final class SoundManager {
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timer.schedule(deadline: .now() + timeoutSeconds, repeating: .never)
         timer.setEventHandler { [weak self] in
-            self?.stopQueueIfIdle()
+            self?.stopOutputIfIdle()
         }
         timer.resume()
         idleTimeoutTimer = timer
@@ -506,7 +517,7 @@ final class SoundManager {
         setupIdleTimeoutTimer()
     }
     
-    private func stopQueueIfIdle() {
+    private func stopOutputIfIdle() {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
 
@@ -515,104 +526,100 @@ final class SoundManager {
         activeSoundsLock.unlock()
         
         queueStateLock.lock()
-        let isRunning = isQueueRunning
-        let queue = audioQueue
-        let generation = audioQueueGeneration
+        let isRunning = isOutputRunning
+        let unit = outputUnit
+        let generation = outputGeneration
         queueStateLock.unlock()
         
-        guard isEmpty && isRunning, let queue = queue else { return }
+        guard isEmpty && isRunning, let unit else { return }
         
         // Validate generation before calling core audio api
         queueStateLock.lock()
-        let stillValid = (audioQueueGeneration == generation)
+        let stillValid = (outputGeneration == generation)
         queueStateLock.unlock()
         
         guard stillValid else {
-            Logger.audio.debug("Queue was reinitialized, aborting stop")
+            Logger.audio.debug("Output was reinitialized, aborting stop")
             return
         }
         
-        let status = AudioQueueStop(queue, true)
+        let status = AudioOutputUnitStop(unit)
         if status == noErr {
             queueStateLock.lock()
-            // Update state only if queue hasnt been reinitialized
-            if audioQueueGeneration == generation {
-                isQueueRunning = false
+            // Update state only if the output hasnt been reinitialized
+            if outputGeneration == generation {
+                isOutputRunning = false
             }
             queueStateLock.unlock()
             
             let timeoutSeconds = SettingsEngine.shared.getIdleTimeoutSeconds()
-            Logger.audio.info("Audio queue stopped after \(timeoutSeconds)s idle")
+            Logger.audio.info("Audio output stopped after \(timeoutSeconds)s idle")
             // Not playing, so the device can have its own buffer size back until the next sound
             restoreDeviceBufferSize()
         } else {
-            Logger.audio.error("Failed to stop audio queue: \(status)")
+            Logger.audio.error("Failed to stop audio output: \(status)")
         }
     }
     
-    private func restartQueue() {
+    private func restartOutput() {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
 
         queueStateLock.lock()
-        let isRunning = isQueueRunning
-        let queue = audioQueue
-        let generation = audioQueueGeneration
+        let isRunning = isOutputRunning
+        let unit = outputUnit
+        let maxFrames = outputUnitMaxFrames
+        let generation = outputGeneration
         queueStateLock.unlock()
         
-        guard !isRunning, let queue = queue else { return }
+        guard !isRunning, let unit else { return }
         
         // Validate generation before calling core audio api
         queueStateLock.lock()
-        let stillValid = (audioQueueGeneration == generation)
+        let stillValid = (outputGeneration == generation)
         queueStateLock.unlock()
         
         guard stillValid else {
-            Logger.audio.debug("Queue was reinitialized, aborting restart")
+            Logger.audio.debug("Output was reinitialized, aborting restart")
             return
         }
         
-        // Take the device's buffer size again, it was given back at idle stop
+        // Take the device's buffer size again, it was given back at idle stop. The unit renders
+        // whatever cycle the device asks for in blocks of framesPerBuffer, so a different size
+        // needs no rebuild unless the cycle outgrows what the unit was initialized for.
         if let deviceID = getPreferredOutputDeviceID() {
             let effective = applyDeviceBufferSize(deviceID)
-            if effective != framesPerBuffer {
-                // The queue's buffers no longer match a hardware cycle, rebuild them
-                Logger.audio.info("Device buffer is now \(effective) frames, queue has \(self.framesPerBuffer), reinitializing")
-                reinitializeAudioQueue(with: currentBufferSize)
+            if effective > maxFrames {
+                Logger.audio.info("Device buffer is now \(effective) frames, above the unit's \(maxFrames), reinitializing")
+                reinitializeAudioOutput(with: currentBufferSize)
                 return
             }
         }
         
-        // Re-prime all buffers
-        Logger.audio.debug("Re-priming \(self.audioBuffers.count) buffers before restart")
-        for buffer in audioBuffers {
-            primeBuffer(buffer, queue: queue)
-        }
-        
-        let status = AudioQueueStart(queue, nil)
+        let status = AudioOutputUnitStart(unit)
         if status == noErr {
             queueStateLock.lock()
-            // Update state only if queue hasnt been reinitialized
-            if audioQueueGeneration == generation {
-                isQueueRunning = true
+            // Update state only if the output hasnt been reinitialized
+            if outputGeneration == generation {
+                isOutputRunning = true
             }
             queueStateLock.unlock()
             
             resetIdleTimer()
-            Logger.audio.info("Audio queue restarted")
+            Logger.audio.info("Audio output restarted")
         } else {
-            Logger.audio.error("Failed to restart audio queue: \(status), queue is in bad state - reinitializing")
+            Logger.audio.error("Failed to restart audio output: \(status), unit is in bad state - reinitializing")
             
-            // Queue failed to restart, full reinit to recover
+            // Unit failed to restart, full reinit to recover
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.audioLifecycleLock.lock()
                 defer { self.audioLifecycleLock.unlock() }
                 self.queueStateLock.lock()
-                let needsRecovery = self.audioQueueGeneration == generation && !self.isQueueRunning
+                let needsRecovery = self.outputGeneration == generation && !self.isOutputRunning
                 self.queueStateLock.unlock()
                 guard needsRecovery else { return }
-                self.reinitializeAudioQueue(with: self.currentBufferSize)
+                self.reinitializeAudioOutput(with: self.currentBufferSize)
             }
         }
     }
@@ -688,8 +695,8 @@ final class SoundManager {
             restoreDeviceBufferSize()
         }
 
-        // The queue's buffers follow the size the device actually runs at: a queue holding fewer
-        // frames than one hardware cycle underruns every cycle and plays nothing (issue #186)
+        // Render blocks and the spatial renderer follow the size the device actually runs at
+        // (issue #186), the IO cycle asks for about that many frames
         framesPerBuffer = applyDeviceBufferSize(deviceID)
         measureHardwareLatency(deviceID: deviceID)
     }
@@ -726,7 +733,7 @@ final class SoundManager {
                     deviceBufferOverride = (deviceID, current)
                 }
             } else {
-                // Leave the device as it was rather than guessing, the queue follows its size below
+                // Leave the device as it was rather than guessing, the output follows its size below
                 Logger.audio.error("Setting hardware buffer to \(decision.frames) frames failed (\(status)), keeping the device's \(current.map(String.init) ?? "unknown") frames")
             }
         }
@@ -766,17 +773,16 @@ final class SoundManager {
         defer { audioLifecycleLock.unlock() }
 
         queueStateLock.lock()
-        audioQueueGeneration += 1
-        let queue = audioQueue
-        audioQueue = nil
-        audioBuffers = []
-        isQueueRunning = false
+        outputGeneration += 1
+        let unit = outputUnit
+        outputUnit = nil
+        outputUnitMaxFrames = 0
+        isOutputRunning = false
         isReady = false
         queueStateLock.unlock()
 
-        if let queue {
-            AudioQueueStop(queue, true)
-            AudioQueueDispose(queue, true)
+        if let unit {
+            Self.dispose(unit)
         }
         restoreDeviceBufferSize()
     }
@@ -826,79 +832,65 @@ final class SoundManager {
         return status == noErr ? transportType : nil
     }
     
-    // MARK: - Audio Queue Creation
+    // MARK: - Output Unit Creation
     
-    /// Uses AudioQueue's internal callback thread, independently of the UI run loop.
-    private func createAudioQueue() {
+    /// Renders on the device's IO thread, independently of the UI run loop.
+    private func createOutputUnit() {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
-        createAudioQueueInternal()
+        createOutputUnitInternal()
     }
 
-    /// Internal audio queue creation
-    private func createAudioQueueInternal() {
-        let selfPointer = Unmanaged.passUnretained(self).toOpaque()
-        
-        let status = AudioQueueNewOutput(
-            &audioFormat,
-            audioQueueCallback,
-            selfPointer,
-            nil, // Let AudioQueue deliver render callbacks on its internal thread.
-            nil,
-            0,
-            &audioQueue
-        )
-        
-        guard status == noErr, let queue = audioQueue else {
-            Logger.audio.error("Audio queue creation failed with status: \(status)")
-            return
-        }
-        
-        // Allocate buffers
-        let bufferSize = framesPerBuffer * audioFormat.mBytesPerFrame
-        for _ in 0..<numberOfBuffers {
-            var buffer: AudioQueueBufferRef?
-            let allocStatus = AudioQueueAllocateBuffer(queue, bufferSize, &buffer)
-            if allocStatus == noErr, let buffer = buffer {
-                audioBuffers.append(buffer)
-                // Prime the buffer
-                primeBuffer(buffer, queue: queue)
-            } else {
-                Logger.audio.error("Buffer allocation failed with status: \(allocStatus)")
-            }
-        }
-        
-        // Verify allocated all buffers
-        guard audioBuffers.count == numberOfBuffers else {
-            Logger.audio.error("Incomplete buffer allocation: \(self.audioBuffers.count)/\(self.numberOfBuffers)")
-            disposeAudioQueueAndScheduleRetry(queue)
-            return
-        }
-        
-        // Set output device for the audio queue (if not available, abort starting the queue)
+    /// Internal output unit creation
+    private func createOutputUnitInternal() {
+        // A HAL unit plays through the device it is bound to and nothing else, so an
+        // unavailable preferred device aborts here instead of falling back to the default.
         guard let deviceID = getPreferredOutputDeviceID() else {
-            Logger.audio.error("Preferred audio device unavailable, cleaning up and scheduling retry")
-            disposeAudioQueueAndScheduleRetry(queue)
+            Logger.audio.error("Preferred audio device unavailable, scheduling retry")
+            disposeOutputUnitAndScheduleRetry(nil)
             return
         }
         
-        guard setAudioQueueOutputDevice(queue, deviceID: deviceID) else {
-            // Never start a default-routed queue when binding the preferred device fails.
-            disposeAudioQueueAndScheduleRetry(queue)
+        var description = AudioComponentDescription(
+            componentType: kAudioUnitType_Output,
+            componentSubType: kAudioUnitSubType_HALOutput,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
+        var newUnit: AudioUnit?
+        guard let component = AudioComponentFindNext(nil, &description),
+              AudioComponentInstanceNew(component, &newUnit) == noErr, let unit = newUnit else {
+            Logger.audio.error("Output unit creation failed, scheduling retry")
+            disposeOutputUnitAndScheduleRetry(nil)
+            return
+        }
+        
+        // The device can be asked for more than its configured buffer (another client, a
+        // converter in the unit), so the unit is sized for the largest cycle the device allows
+        let maxFrames = DeviceBufferSizing.maximumFramesPerSlice(
+            deviceFrames: framesPerBuffer, range: readBufferFrameSizeRange(deviceID))
+        let setupStatus = configure(unit, deviceID: deviceID, maxFrames: maxFrames)
+        guard setupStatus == noErr else {
+            // Never start a unit left on the default device when binding the preferred one fails
+            Logger.audio.error("Output unit setup failed with status: \(setupStatus), cleaning up and scheduling retry")
+            disposeOutputUnitAndScheduleRetry(unit)
             return
         }
         refreshOutputKind()
         
-        // Start the queue
-        let startStatus = AudioQueueStart(queue, nil)
+        // Start rendering
+        let startStatus = AudioOutputUnitStart(unit)
         guard startStatus == noErr else {
-            Logger.audio.error("Audio queue start failed with status: \(startStatus), cleaning up and scheduling retry")
-            disposeAudioQueueAndScheduleRetry(queue)
+            Logger.audio.error("Output unit start failed with status: \(startStatus), cleaning up and scheduling retry")
+            disposeOutputUnitAndScheduleRetry(unit)
             return
         }
         
         queueStateLock.lock()
-        isQueueRunning = true
+        outputUnit = unit
+        outputUnitMaxFrames = maxFrames
+        isOutputRunning = true
         isReady = true
         initRetryCount = 0
         queueStateLock.unlock()
@@ -909,16 +901,49 @@ final class SoundManager {
         
         Logger.audio.info("Audio system initialized successfully")
     }
+    
+    /// Routes the unit to the device, sets the stream format, installs the render callback and
+    /// initializes it. Returns the status of the first step that failed.
+    private func configure(_ unit: AudioUnit, deviceID: AudioDeviceID, maxFrames: UInt32) -> OSStatus {
+        func set<Value>(_ property: AudioUnitPropertyID, scope: AudioUnitScope, to value: Value) -> OSStatus {
+            var value = value
+            return AudioUnitSetProperty(unit, property, scope, 0, &value, UInt32(MemoryLayout<Value>.size))
+        }
+        let callback = AURenderCallbackStruct(inputProc: renderCallback,
+                                              inputProcRefCon: Unmanaged.passUnretained(self).toOpaque())
+        
+        var status = set(kAudioOutputUnitProperty_CurrentDevice, scope: kAudioUnitScope_Global, to: deviceID)
+        if status == noErr {
+            status = set(kAudioUnitProperty_MaximumFramesPerSlice, scope: kAudioUnitScope_Global, to: maxFrames)
+        }
+        if status == noErr {
+            // What the callback writes: interleaved stereo float at the device's rate. The unit
+            // converts to the device's own layout (channel count, interleaving, rate drift).
+            status = set(kAudioUnitProperty_StreamFormat, scope: kAudioUnitScope_Input, to: audioFormat)
+        }
+        if status == noErr {
+            status = set(kAudioUnitProperty_SetRenderCallback, scope: kAudioUnitScope_Input, to: callback)
+        }
+        if status == noErr {
+            status = AudioUnitInitialize(unit)
+        }
+        if status == noErr {
+            Logger.audio.info("Output unit routed to device: \(deviceID), up to \(maxFrames) frames per cycle")
+        }
+        return status
+    }
 
     /// Caller holds audioLifecycleLock. Ignore this retry if another initialization supersedes it.
-    private func disposeAudioQueueAndScheduleRetry(_ queue: AudioQueueRef) {
-        AudioQueueDispose(queue, true)
+    private func disposeOutputUnitAndScheduleRetry(_ unit: AudioUnit?) {
+        if let unit {
+            Self.dispose(unit)
+        }
         queueStateLock.lock()
-        audioQueue = nil
-        audioBuffers = []
+        outputUnit = nil
+        outputUnitMaxFrames = 0
         isReady = false
-        isQueueRunning = false
-        let generation = audioQueueGeneration
+        isOutputRunning = false
+        let generation = outputGeneration
         let currentRetry = initRetryCount
         initRetryCount += 1
         queueStateLock.unlock()
@@ -930,29 +955,62 @@ final class SoundManager {
             self.audioLifecycleLock.lock()
             defer { self.audioLifecycleLock.unlock() }
             self.queueStateLock.lock()
-            let needsRetry = self.audioQueueGeneration == generation && !self.isReady && self.audioQueue == nil
+            let needsRetry = self.outputGeneration == generation && !self.isReady && self.outputUnit == nil
             self.queueStateLock.unlock()
             guard needsRetry else { return }
-            self.reinitializeAudioQueue(with: self.currentBufferSize, isRetry: true)
+            self.reinitializeAudioOutput(with: self.currentBufferSize, isRetry: true)
         }
     }
     
     // MARK: - Audio Callback
-    private let audioQueueCallback: AudioQueueOutputCallback = { userData, queue, buffer in
-        guard let userData = userData else { return }
+    private let renderCallback: AURenderCallback = { userData, _, _, _, frameCount, ioData in
         let manager = Unmanaged<SoundManager>.fromOpaque(userData).takeUnretainedValue()
-        manager.fillBuffer(buffer, queue: queue)
+        manager.fillOutput(ioData, frameCount: Int(frameCount))
+        return noErr
     }
     
-    private func fillBuffer(_ buffer: AudioQueueBufferRef, queue: AudioQueueRef) {
+    /// Fills one IO cycle. Runs on the device's realtime thread: no logging, no allocation
+    /// beyond what rendering already does, no lifecycle lock.
+    ///
+    /// The device decides how many frames a cycle asks for, which need not match its configured
+    /// buffer size, so the cycle is rendered in blocks no larger than framesPerBuffer, the size
+    /// the spatial renderer's scratch buffers hold. A buffer list that is not the interleaved
+    /// stereo layout set on the unit gets silence rather than samples in the wrong places.
+    func fillOutput(_ ioData: UnsafeMutablePointer<AudioBufferList>?, frameCount: Int) {
         playbackRecovery.recordCallback()
-        let outputBuffer = buffer.pointee.mAudioData.assumingMemoryBound(to: Float.self)
-        renderSamples(into: outputBuffer, frameCount: Int(framesPerBuffer))
-        buffer.pointee.mAudioDataByteSize = framesPerBuffer * audioFormat.mBytesPerFrame
-        AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
+        guard let ioData else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(ioData)
+        let channels = Int(channelCount)
+        let bytesPerFrame = channels * MemoryLayout<Float>.size
+        
+        guard buffers.count == 1, let data = buffers[0].mData,
+              Int(buffers[0].mNumberChannels) == channels else {
+            for buffer in buffers {
+                if let bytes = buffer.mData {
+                    memset(bytes, 0, Int(buffer.mDataByteSize))
+                }
+            }
+            return
+        }
+        
+        let byteSize = Int(buffers[0].mDataByteSize)
+        let frames = min(max(frameCount, 0), byteSize / bytesPerFrame)
+        let output = data.assumingMemoryBound(to: Float.self)
+        let blockFrames = max(Int(framesPerBuffer), 1)
+        var rendered = 0
+        while rendered < frames {
+            let block = min(blockFrames, frames - rendered)
+            renderSamples(into: output + rendered * channels, frameCount: block)
+            rendered += block
+        }
+        // Anything past the frames asked for would otherwise play what the buffer held before
+        let renderedBytes = frames * bytesPerFrame
+        if byteSize > renderedBytes {
+            memset(data + renderedBytes, 0, byteSize - renderedBytes)
+        }
     }
 
-    /// Renders interleaved stereo PCM before ownership of the buffer returns to AudioQueue.
+    /// Renders interleaved stereo PCM into the block the device is about to play.
     func renderSamples(into outputBuffer: UnsafeMutablePointer<Float>, frameCount: Int) {
         activeSoundsLock.lock()
         
@@ -961,7 +1019,7 @@ final class SoundManager {
         
         if activeSounds.isEmpty && (renderer?.isIdle ?? true) {
             // No active sounds or spatial tails, output silence and return early.
-            // Always clear, a buffer re-enqueued with stale samples would loop them until the next sound
+            // Always clear, the device hands over the buffer with whatever it held before
             activeSoundsLock.unlock()
             memset(outputBuffer, 0, frameCount * Int(channelCount) * MemoryLayout<Float>.size)
             return
@@ -1014,16 +1072,9 @@ final class SoundManager {
         
         renderer?.render(frames: frameCount, into: outputBuffer, gain: currentLevels.master * SpatialRenderer.calibrationGain)
         
-        let initialCount = activeSounds.count
         activeSounds.removeAll(where: { $0.isFinished })
-        let remainingCount = activeSounds.count
-        let finishedCount = initialCount - remainingCount
         
         activeSoundsLock.unlock()
-        
-        if finishedCount > 0 {
-            Logger.audio.debug("Removed \(finishedCount) finished sounds, \(remainingCount) still active")
-        }
         
         // Sanitize the final mix, with optional soft clipping of finite peaks.
         OutputLimiter.apply(to: outputBuffer, sampleCount: frameCount * Int(channelCount), softClippingEnabled: softClippingEnabled)
@@ -1031,8 +1082,8 @@ final class SoundManager {
     
     private func schedulePlaybackProgressCheck() {
         queueStateLock.lock()
-        let generation = audioQueueGeneration
-        let expectedRunning = isReady && isQueueRunning
+        let generation = outputGeneration
+        let expectedRunning = isReady && isOutputRunning
         queueStateLock.unlock()
         activeSoundsLock.lock()
         let hasPendingSounds = !activeSounds.isEmpty
@@ -1050,9 +1101,9 @@ final class SoundManager {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
         queueStateLock.lock()
-        let generation = audioQueueGeneration
-        let expectedRunning = isReady && isQueueRunning && audioQueue != nil
-        let queue = audioQueue
+        let generation = outputGeneration
+        let expectedRunning = isReady && isOutputRunning && outputUnit != nil
+        let unit = outputUnit
         queueStateLock.unlock()
         activeSoundsLock.lock()
         let pendingCount = activeSounds.count
@@ -1063,32 +1114,25 @@ final class SoundManager {
         guard playbackRecovery.authorizeRecovery(probe, generation: generation,
                 expectedRunning: expectedRunning, hasPendingSounds: pendingCount > 0,
                 deviceAvailable: deviceAvailable, now: ProcessInfo.processInfo.systemUptime),
-              let queue else {
+              let unit else {
             if deviceAvailable {
                 schedulePlaybackProgressCheck()
             }
             return
         }
 
-        // The running flag can remain true even when buffers stop returning. Log the
+        // The running flag can remain true even when render callbacks stop. Log the
         // actual CoreAudio property, but base recovery on missing callback progress.
         var actualRunning: UInt32 = 0
         var propertySize = UInt32(MemoryLayout<UInt32>.size)
-        let status = AudioQueueGetProperty(queue, kAudioQueueProperty_IsRunning, &actualRunning, &propertySize)
+        let status = AudioUnitGetProperty(unit, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0,
+                                          &actualRunning, &propertySize)
         Logger.audio.warning("Audio recovery: no callbacks after playback demand; generation=\(generation) pending=\(pendingCount) actualRunning=\(actualRunning) propertyStatus=\(status)")
-        reinitializeAudioQueue(with: currentBufferSize, preservingLatestSound: true)
+        reinitializeAudioOutput(with: currentBufferSize, preservingLatestSound: true)
         updateVolumeFromSettings()
         schedulePlaybackProgressCheck()
     }
 
-    private func primeBuffer(_ buffer: AudioQueueBufferRef, queue: AudioQueueRef) {
-        // Fill with silence and enqueue
-        let bufferData = buffer.pointee.mAudioData
-        memset(bufferData, 0, Int(framesPerBuffer * audioFormat.mBytesPerFrame))
-        buffer.pointee.mAudioDataByteSize = framesPerBuffer * audioFormat.mBytesPerFrame
-        AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
-    }
-    
     // MARK: - Public API
 
     private var isAutoMuted: Bool {
@@ -1117,14 +1161,14 @@ final class SoundManager {
             return
         }
         
-        // Restart queue if stopped due to idle timeout
+        // Restart the output if stopped due to idle timeout
         queueStateLock.lock()
-        let isRunning = isQueueRunning
+        let isRunning = isOutputRunning
         let stillReady = isReady // could have changed during device reinit
         queueStateLock.unlock()
         
         if stillReady && !isRunning {
-            restartQueue()
+            restartOutput()
         } else if stillReady && isRunning {
             resetIdleTimer()
         } else {
@@ -1142,7 +1186,7 @@ final class SoundManager {
     /// Creates a voice with a random pitch offset in [-variation, +variation] and starts it on the next callback
     func enqueue(_ pcmSound: PCMSound, pitchVariation: Float, latencyId: UUID?, position: SoundPosition?, source: VolumeLevels.Source,
                          playbackRate: Double? = nil) {
-        // Queue replacement also rebuilds spatial routing. Serialize voice admission
+        // Output replacement also rebuilds spatial routing. Serialize voice admission
         // with it so a request cannot retain a bus from the replaced renderer.
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
@@ -1247,14 +1291,14 @@ final class SoundManager {
             return
         }
         
-        // Restart queue if stopped due to idle timeout
+        // Restart the output if stopped due to idle timeout
         queueStateLock.lock()
-        let isRunning = isQueueRunning
+        let isRunning = isOutputRunning
         let stillReady = isReady
         queueStateLock.unlock()
         
         if stillReady && !isRunning {
-            restartQueue()
+            restartOutput()
         } else if stillReady && isRunning {
             resetIdleTimer()
         } else {
@@ -1423,50 +1467,6 @@ final class SoundManager {
         }
         
         return nil
-    }
-    
-    /// Sets the output device for an audio queue
-    private func setAudioQueueOutputDevice(_ queue: AudioQueueRef, deviceID: AudioDeviceID) -> Bool {
-        // Get device uid
-        var deviceUIDCF: Unmanaged<CFString>?
-        var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>>.size)
-        var uidAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceUID,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let uidStatus = AudioObjectGetPropertyData(
-            deviceID,
-            &uidAddress,
-            0,
-            nil,
-            &uidSize,
-            &deviceUIDCF
-        )
-        
-        guard uidStatus == noErr, let uid = deviceUIDCF?.takeRetainedValue() else {
-            Logger.audio.error("Failed to get device UID for AudioQueue routing: \(uidStatus)")
-            return false
-        }
-        
-        // Set the output device on the audio queue
-        var uidRef: CFString = uid
-        let queueStatus = withUnsafePointer(to: &uidRef) { pointer in
-            AudioQueueSetProperty(
-                queue,
-                kAudioQueueProperty_CurrentDevice,
-                pointer,
-                UInt32(MemoryLayout<CFString>.size)
-            )
-        }
-        
-        if queueStatus == noErr {
-            Logger.audio.info("Audio queue routed to device: \(uid)")
-        } else {
-            Logger.audio.error("Failed to set audio queue device: \(queueStatus)")
-        }
-        return queueStatus == noErr
     }
     
     func getCurrentOutputDeviceUID() -> String {

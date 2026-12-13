@@ -26,6 +26,23 @@ enum DeviceBufferSizing {
         let adjustment: Adjustment
     }
 
+    /// Smallest MaximumFramesPerSlice the output unit is given, Core Audio's usual default
+    static let minimumFramesPerSlice: UInt32 = 4096
+    /// Upper bound for MaximumFramesPerSlice, the unit allocates its internal buffers for it
+    static let framesPerSliceCeiling: UInt32 = 32768
+
+    /// Largest cycle the output unit is initialized to render. A HAL output unit refuses a cycle
+    /// above it and plays silence, and the IO cycle can ask for more than the buffer size Thock
+    /// set: another client of the device, a later change of the device's buffer size, or the
+    /// unit's converter when the device's rate drifts from the stream's. So the slice covers
+    /// twice the configured buffer and everything the device's range allows, within the ceiling.
+    static func maximumFramesPerSlice(deviceFrames: UInt32, range: ClosedRange<UInt32>?) -> UInt32 {
+        let doubled = deviceFrames > UInt32.max / 2 ? UInt32.max : deviceFrames * 2
+        let wanted = max(minimumFramesPerSlice, doubled, range?.upperBound ?? 0)
+        // Never below one configured cycle, even for a device beyond the ceiling
+        return max(min(wanted, framesPerSliceCeiling), deviceFrames)
+    }
+
     /// Whether the transport needs the wireless floor
     static func isWireless(transportType: UInt32?) -> Bool {
         switch transportType {

@@ -1,4 +1,5 @@
 import Foundation
+import CoreAudio
 import Testing
 @testable import Thock
 
@@ -76,7 +77,7 @@ struct SoundRenderingTests {
 
         var output = [Float](repeating: 0, count: 64)
         let retained = try #require(manager.stopPlayback(preservingLatestSound: true) {
-            // Model pending buffers returned by synchronous AudioQueueStop. A late
+            // Model render callbacks that still run while the output unit stops. A late
             // snapshot would consume the short newest voice and retain the older one.
             for _ in 0..<3 {
                 output.withUnsafeMutableBufferPointer {
@@ -91,5 +92,78 @@ struct SoundRenderingTests {
         #expect(retained.position == position)
         #expect(retained.latencyId == latencyID)
         #expect(retained.sourcePosition == 0)
+    }
+    /// Runs one IO cycle through fillOutput with a single buffer of the given layout
+    private func renderCycle(_ manager: SoundManager, frames: Int, bufferFrames: Int? = nil,
+                             channels: UInt32 = 2, fill: Float = 0) -> [Float] {
+        let sampleCount = (bufferFrames ?? frames) * Int(channels)
+        var samples = [Float](repeating: fill, count: sampleCount)
+        samples.withUnsafeMutableBufferPointer { storage in
+            let list = AudioBufferList.allocate(maximumBuffers: 1)
+            defer { free(list.unsafeMutablePointer) }
+            list[0] = AudioBuffer(mNumberChannels: channels,
+                                  mDataByteSize: UInt32(sampleCount * MemoryLayout<Float>.size),
+                                  mData: UnsafeMutableRawPointer(storage.baseAddress!))
+            manager.fillOutput(list.unsafeMutablePointer, frameCount: frames)
+        }
+        return samples
+    }
+
+    @Test func rendersIOCyclesLargerThanTheConfiguredBuffer() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        // Every frame and channel differs, so a repeated block or swapped channels would show
+        let samples = (0..<3000).flatMap { frame -> [Float] in
+            let left = 0.1 + Float(frame) * 0.0002
+            return [left, -left / 2]
+        }
+        let sound = SoundManager.PCMSound(data: samples, frameCount: 3000)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+
+        // More frames than the largest buffer setting, so the cycle spans several render blocks
+        let output = renderCycle(manager, frames: 4096)
+
+        let gain = output[0] / samples[0]
+        #expect(gain > 0)
+        for (index, sample) in samples.enumerated() {
+            #expect(abs(output[index] - sample * gain) < 0.0001, "The sound continues across block boundaries")
+        }
+        #expect(output.dropFirst(samples.count).allSatisfy { $0 == 0 })
+    }
+
+    @Test func silencesBufferSpaceBeyondTheFramesAskedFor() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let sound = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 2000), frameCount: 1000)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+
+        // The buffer holds stale samples and room for more frames than the cycle asks for
+        let output = renderCycle(manager, frames: 100, bufferFrames: 300, fill: 0.9)
+        #expect(output.prefix(200).allSatisfy { $0 != 0 && $0 != 0.9 })
+        #expect(output.dropFirst(200).allSatisfy { $0 == 0 })
+    }
+
+    @Test func neverWritesPastTheBufferTheDeviceHandsOver() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let sound = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 2000), frameCount: 1000)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+
+        // A cycle claiming more frames than its buffer holds renders only what fits
+        let output = renderCycle(manager, frames: 400, bufferFrames: 64)
+        #expect(output.count == 128)
+        #expect(output.allSatisfy { $0 != 0 })
+    }
+
+    @Test func unexpectedBufferLayoutPlaysSilence() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let sound = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 2000), frameCount: 1000)
+        manager.enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+
+        // Mono where the unit was given interleaved stereo: zeros, not stereo frames squeezed in
+        let output = renderCycle(manager, frames: 64, channels: 1, fill: 0.9)
+        #expect(output.allSatisfy { $0 == 0 })
+    }
+
+    @Test func toleratesAMissingBufferList() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        manager.fillOutput(nil, frameCount: 512)
     }
 }

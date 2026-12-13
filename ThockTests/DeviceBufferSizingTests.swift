@@ -73,4 +73,20 @@ struct DeviceBufferSizingTests {
         #expect(DeviceBufferSizing.frameRange(minimum: .nan, maximum: 512) == nil)
         #expect(DeviceBufferSizing.frameRange(minimum: 0, maximum: .infinity) == nil)
     }
+    @Test func sliceCoversTheDeviceRangeAndTwiceTheBuffer() {
+        // Small buffers keep Core Audio's usual 4096
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: 64, range: 14...4096) == 4096)
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: 256, range: nil) == 4096)
+        // A device that can be asked for larger cycles gets them
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: 512, range: 32...8192) == 8192)
+        // Twice the configured buffer, for a converter or a later change of buffer size
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: 4096, range: 32...4096) == 8192)
+    }
+
+    @Test func sliceStaysUnderTheCeilingButNeverBelowOneCycle() {
+        let ceiling = DeviceBufferSizing.framesPerSliceCeiling
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: 1024, range: 1...UInt32.max) == ceiling)
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: ceiling * 2, range: nil) == ceiling * 2)
+        #expect(DeviceBufferSizing.maximumFramesPerSlice(deviceFrames: .max, range: nil) == .max)
+    }
 }
