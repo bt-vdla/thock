@@ -35,11 +35,11 @@ final class SoundEngine {
         
         recordLatencyCheckpoint(latencyId, point: .soundEngineInvoked)
         
-        // Map key code to key type and get appropriate sounds
-        let keyType = KeyMapper.fromKeyCode(keyCode)
+        // Map key code to the pack's names for it (key, aliases, group, default) and get its sounds
+        let soundKeys = KeyMapper.soundKeys(for: keyCode)
         let keySoundList = isKeyDown
-        ? SoundpackEngine.shared.getKeyDownSounds(for: keyType)
-        : SoundpackEngine.shared.getKeyUpSounds(for: keyType)
+        ? SoundpackEngine.shared.getKeyDownSounds(for: soundKeys)
+        : SoundpackEngine.shared.getKeyUpSounds(for: soundKeys)
         
         // Play random sound from the list
         if let soundFileName = keySoundList.randomElement() {

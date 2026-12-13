@@ -23,16 +23,14 @@ class SoundpackConfigManager {
         return keyboardConfig?.metadata.supportsKeyUp ?? false
     }
     
-    func getKeyDownSounds(for key: String) -> [String] {
-        return keyboardConfig?.sounds[key]?.down
-        ?? keyboardConfig?.sounds[KeyMapper.keyCodeNotFound]?.down
-        ?? []
+    /// Sounds for a key press, looked up through `keys` (see `KeyMapper.soundKeys(for:)`)
+    func getKeyDownSounds(for keys: [String]) -> [String] {
+        return keyboardConfig?.keyDownSounds(for: keys) ?? []
     }
     
-    func getKeyUpSounds(for key: String) -> [String] {
-        return keyboardConfig?.sounds[key]?.up
-        ?? keyboardConfig?.sounds[KeyMapper.keyCodeNotFound]?.up
-        ?? []
+    /// Sounds for a key release, looked up through `keys` (see `KeyMapper.soundKeys(for:)`)
+    func getKeyUpSounds(for keys: [String]) -> [String] {
+        return keyboardConfig?.keyUpSounds(for: keys) ?? []
     }
     
     // MARK: - Mouse

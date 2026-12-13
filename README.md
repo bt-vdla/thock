@@ -129,6 +129,8 @@ Built to be an open platform. While the app comes pre-loaded with high-quality r
 
 With support for custom sound packs, you can easily import new switch profiles or create your own using a simple JSON structure. Whether you want the heavy 'thock' of a vintage board or a completely unique experimental soundscape, you can expand your library to suit your specific taste. Drop your folder into the directory and switch profiles instantly.
 
+Packs can give single keys or groups of keys (space, enter, backspace, modifiers, arrows) their own sounds; the format is described in [docs/SOUNDPACKS.md](docs/SOUNDPACKS.md).
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 

@@ -43,6 +43,10 @@ Whether it's a small typo fix or a big new feature, contributions are always wel
 
 If you are not sure where your change falls, just open an issue to talk it through!
 
+### Soundpacks
+
+The `config.json` format, including per-key and per-group sounds, is described in [SOUNDPACKS.md](SOUNDPACKS.md). MechVibes packs can be converted with `scripts/mechvibes2thock.py`.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 

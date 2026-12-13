@@ -4,6 +4,10 @@ import json
 import uuid
 import re
 
+# MechVibes (libuiohook) keycodes -> Thock key names, as in Thock/Helpers/KeyMapper.swift.
+# A key with no define in the MechVibes pack is left out, so Thock falls back to its
+# group (alphanumeric, modifiers, navigation, functionKeys) and then "default".
+# See docs/SOUNDPACKS.md for every name.
 DARWIN_KEYCODES = {
     1: "esc", 59: "f1", 60: "f2", 61: "f3", 62: "f4", 63: "f5", 64: "f6",
     65: "f7", 66: "f8", 67: "f9", 68: "f10", 87: "f11", 88: "f12", 41: "`",
@@ -13,11 +17,13 @@ DARWIN_KEYCODES = {
     23: "i", 36: "j", 37: "k", 38: "l", 50: "m", 49: "n", 24: "o", 25: "p",
     16: "q", 19: "r", 31: "s", 20: "t", 22: "u", 47: "v", 17: "w", 45: "x",
     21: "y", 44: "z", 26: "[", 27: "]", 43: "\\", 39: ";", 40: "'", 28: "enter",
-    51: ",", 52: ".", 53: "/", 57: "space", 3666: "fn", 3667: "del", 3655: "home",
+    51: ",", 52: ".", 53: "/", 57: "space", 3666: "fn", 3667: "fwdDel", 3655: "home",
     3663: "end", 3657: "pgUp", 3665: "pgDn", 57416: "arrUp", 57419: "arrLeft",
     57421: "arrRight", 57424: "arrDown", 42: "shiftLeft", 54: "shiftRight",
-    29: "ctrlLeft", 56: "optionLeft", 3640: "optionRight", 3675: "command",
-    3676: "command",
+    29: "ctrlLeft", 3613: "ctrlRight", 56: "optionLeft", 3640: "optionRight",
+    3675: "commandLeft", 3676: "commandRight", 3612: "enter",
+    91: "f13", 92: "f14", 93: "f15", 99: "f16", 100: "f17", 101: "f18", 102: "f19",
+    103: "f20",
 }
 
 
@@ -51,8 +57,14 @@ def convert_to_thock(mechvibes_data: dict) -> dict:
     if default_sound:
         sounds["default"]["down"].append(default_sound)
 
+    if mechvibes_data.get("key_define_type", "single") == "single" and defines:
+        # "single" packs slice one sprite file with [start_ms, length_ms] per key, which
+        # Thock can't play; only "multi" packs (one file per key) carry per-key sounds.
+        print("Note: this is a single-file MechVibes pack; per-key sounds are not carried "
+              "over, every key plays the whole sound file.")
+
     for keycode_str, sound in defines.items():
-        if not sound or sound.lower() == "null":
+        if not isinstance(sound, str) or not sound or sound.lower() == "null":
             continue
         try:
             keycode = int(keycode_str)
@@ -64,8 +76,10 @@ def convert_to_thock(mechvibes_data: dict) -> dict:
         key_sounds[keyname] = {"down": [sound], "up": []}
 
     if not sounds["default"]["down"] and key_sounds:
-        first_sound = next(iter(key_sounds.values()))["down"][0]
-        sounds["default"]["down"].append(first_sound)
+        # Use the sound most keys share, not whichever key came first: that could be
+        # space or enter, and every unmapped key would then sound like it.
+        all_sounds = [entry["down"][0] for entry in key_sounds.values()]
+        sounds["default"]["down"].append(max(all_sounds, key=all_sounds.count))
 
     sounds.update(key_sounds)
 

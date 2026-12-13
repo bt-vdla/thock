@@ -70,12 +70,12 @@ final class SoundpackEngine {
     
     // MARK: - Sound Lookups
     
-    func getKeyDownSounds(for key: String) -> [String] {
-        return SoundpackConfigManager.shared.getKeyDownSounds(for: key)
+    func getKeyDownSounds(for keys: [String]) -> [String] {
+        return SoundpackConfigManager.shared.getKeyDownSounds(for: keys)
     }
     
-    func getKeyUpSounds(for key: String) -> [String] {
-        return SoundpackConfigManager.shared.getKeyUpSounds(for: key)
+    func getKeyUpSounds(for keys: [String]) -> [String] {
+        return SoundpackConfigManager.shared.getKeyUpSounds(for: keys)
     }
     
     func getCurrentKeyboardSoundpack() -> Soundpack? {
