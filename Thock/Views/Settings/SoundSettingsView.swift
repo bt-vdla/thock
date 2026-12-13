@@ -14,6 +14,7 @@ struct SoundSettingsView: View {
     @State private var selectedDeviceUID: String = SettingsEngine.shared.getSelectedAudioDeviceUID() ?? "system-default"
     @State private var mouseSoundEnabled = SettingsEngine.shared.isMouseSoundEnabled()
     @State private var softClippingEnabled = SettingsEngine.shared.isSoftClippingEnabled()
+    @State private var constantVolumeEnabled = SettingsEngine.shared.isConstantVolumeEnabled()
     @State private var spatialAudioEnabled = SettingsEngine.shared.isSpatialAudioEnabled()
     @State private var spatialWidth = Double(SettingsEngine.shared.getSpatialWidth())
     @State private var refreshID = UUID()
@@ -31,6 +32,21 @@ struct SoundSettingsView: View {
                     volumeRow(title: L10n.mouse, value: $mouseVolume) {
                         SettingsEngine.shared.setMouseVolume(Float($0))
                     }
+
+                    SettingsRowView(
+                        title: L10n.constantVolume,
+                        subtitle: L10n.constantVolumeSubtitle,
+                        control: AnyView(
+                            Toggle(L10n.constantVolume, isOn: $constantVolumeEnabled)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .labelsHidden()
+                                .accessibilityHint(Text(L10n.constantVolumeSubtitle))
+                                .onChange(of: constantVolumeEnabled) { newValue in
+                                    SettingsEngine.shared.setConstantVolumeEnabled(newValue)
+                                }
+                        )
+                    )
                     
                     SettingsRowView(
                         title: L10n.playThrough,
@@ -284,6 +300,9 @@ struct SoundSettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .softClippingDidChange)) { _ in
             softClippingEnabled = SettingsEngine.shared.isSoftClippingEnabled()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .constantVolumeDidChange)) { _ in
+            constantVolumeEnabled = SettingsEngine.shared.isConstantVolumeEnabled()
         }
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { _ in
             refreshID = UUID()

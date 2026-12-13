@@ -1029,6 +1029,38 @@ struct L10n {
         }
     }
 
+    static var constantVolume: String {
+        switch lang {
+        case .english: return "Constant volume"
+        case .spanish: return "Volumen constante"
+        case .french: return "Volume constant"
+        case .chinese: return "恒定音量"
+        case .japanese: return "音量を一定に保つ"
+        case .german: return "Konstante Lautstärke"
+        case .vietnamese: return "Âm lượng không đổi"
+        case .italian: return "Volume costante"
+        case .portuguese: return "Volume constante"
+        case .russian: return "Постоянная громкость"
+        case .polish: return "Stała głośność"
+        }
+    }
+
+    static var constantVolumeSubtitle: String {
+        switch lang {
+        case .english: return "Keeps Thock at the same loudness when the system volume changes, up to +12 dB at low volume"
+        case .spanish: return "Mantiene Thock con la misma intensidad cuando cambia el volumen del sistema, hasta +12 dB con volumen bajo"
+        case .french: return "Garde Thock au même niveau quand le volume du système change, jusqu'à +12 dB à faible volume"
+        case .chinese: return "系统音量变化时保持 Thock 的响度不变，低音量时最多提升 +12 dB"
+        case .japanese: return "システム音量が変わっても Thock の大きさを保ちます。小音量時は最大 +12 dB"
+        case .german: return "Hält Thock gleich laut, wenn sich die Systemlautstärke ändert, bei geringer Lautstärke bis zu +12 dB"
+        case .vietnamese: return "Giữ Thock ở cùng độ lớn khi âm lượng hệ thống thay đổi, tối đa +12 dB khi âm lượng thấp"
+        case .italian: return "Mantiene Thock allo stesso volume quando cambia il volume di sistema, fino a +12 dB a volume basso"
+        case .portuguese: return "Mantém o Thock com a mesma intensidade quando o volume do sistema muda, até +12 dB com volume baixo"
+        case .russian: return "Сохраняет громкость Thock при изменении системной громкости, до +12 дБ на низкой громкости"
+        case .polish: return "Utrzymuje tę samą głośność Thock przy zmianie głośności systemu, do +12 dB przy niskiej głośności"
+        }
+    }
+
     static var spatialAudio: String {
         switch lang {
         case .english: return "Spatial audio"

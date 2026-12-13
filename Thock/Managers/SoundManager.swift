@@ -34,6 +34,10 @@ final class SoundManager {
     private lazy var outputKindMonitor = OutputKindMonitor { [weak self] in
         self?.refreshOutputKind()
     }
+    /// Follows the routed device's volume while constant volume is on
+    private lazy var outputVolumeMonitor = OutputVolumeMonitor { [weak self] in
+        self?.updateVolumeFromSettings()
+    }
 
     var isReady: Bool { output.isReady }
 
@@ -71,6 +75,7 @@ final class SoundManager {
             // Devices connected or disconnected
             (#selector(handleDeviceListChange), .audioDeviceListDidChange),
             (#selector(handleSpatialAudioChange), .spatialAudioDidChange),
+            (#selector(handleConstantVolumeChange), .constantVolumeDidChange),
             // Headphones plugged into or pulled from the built-in jack
             (#selector(handleHeadphoneJackChange), .headphoneJackDidChange)
         ]
@@ -87,6 +92,7 @@ final class SoundManager {
 
     deinit {
         outputKindMonitor.update(deviceID: nil)
+        outputVolumeMonitor.update(deviceID: nil)
         NotificationCenter.default.removeObserver(self)
         output.shutdown()
     }
@@ -125,6 +131,12 @@ final class SoundManager {
 
     @objc private func handleVolumeChange() {
         updateVolumeFromSettings()
+    }
+
+    @objc private func handleConstantVolumeChange() {
+        refreshOutputVolumeMonitor()
+        updateVolumeFromSettings()
+        Logger.audio.info("Constant volume \(SettingsEngine.shared.isConstantVolumeEnabled() ? "enabled" : "disabled")")
     }
 
     @objc private func handleSoftClippingChange() {
@@ -219,13 +231,29 @@ final class SoundManager {
         Logger.audio.info("Spatial output kind: \(String(describing: kind))")
     }
 
+    /// Listens to the routed device's volume only while constant volume is on. Main queue.
+    private func refreshOutputVolumeMonitor() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.refreshOutputVolumeMonitor() }
+            return
+        }
+        let deviceID = SettingsEngine.shared.isConstantVolumeEnabled() ? OutputDevice.preferredOutputDeviceID() : nil
+        outputVolumeMonitor.update(deviceID: deviceID)
+    }
+
     private func updateVolumeFromSettings(postNotification: Bool = false) {
         let deviceUID = getCurrentOutputDeviceUID()
-        mixer.publish(levels: VolumeLevels(
+        var levels = VolumeLevels(
             master: SettingsEngine.shared.getVolume(for: deviceUID),
             keyboard: SettingsEngine.shared.getKeyboardVolume(),
             mouse: SettingsEngine.shared.getMouseVolume()
-        ))
+        )
+        if SettingsEngine.shared.isConstantVolumeEnabled() {
+            // Read here, off the render thread; the gain reaches it through the published levels
+            let attenuation = OutputDevice.preferredOutputDeviceID().flatMap { OutputDevice.outputAttenuation($0) }
+            levels = levels.compensating(outputAttenuation: attenuation)
+        }
+        mixer.publish(levels: levels)
 
         if postNotification {
             NotificationCenter.default.post(name: .volumeDidChange, object: nil)
@@ -441,6 +469,9 @@ final class SoundManager {
 extension SoundManager: AudioOutputDelegate {
     func audioOutputWillReinitialize() {
         outputKindMonitor.update(deviceID: nil)
+        if Thread.isMainThread {
+            outputVolumeMonitor.update(deviceID: nil)
+        }
     }
 
     func audioOutputDidReset(restarting latestSound: VoiceRecord?) {
@@ -453,6 +484,11 @@ extension SoundManager: AudioOutputDelegate {
 
     func audioOutputDidBindDevice() {
         refreshOutputKind()
+        refreshOutputVolumeMonitor()
+        // The new device's volume control sets the compensation
+        if SettingsEngine.shared.isConstantVolumeEnabled() {
+            updateVolumeFromSettings()
+        }
     }
 
     func audioOutputDidRecover() {

@@ -1,5 +1,6 @@
 import Foundation
 import CoreAudio
+import AudioToolbox
 import OSLog
 
 /// Core Audio lookups for the device Thock plays through: which device that is, and the
@@ -176,6 +177,76 @@ enum OutputDevice {
         let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value)
         guard status == noErr, let value else { return nil }
         return value.takeRetainedValue() as String
+    }
+
+    // MARK: - Output Volume
+
+    /// Output-scope properties a volume change shows up on. The virtual main volume covers
+    /// devices that only have per-channel controls; the scalars are listened to as well since not
+    /// every driver reports changes on the virtual one.
+    static let outputVolumeAddresses: [AudioObjectPropertyAddress] = {
+        let virtualMain = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let scalars = [kAudioObjectPropertyElementMain, 1, 2].map {
+            AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
+                                       mScope: kAudioDevicePropertyScopeOutput, mElement: $0)
+        }
+        return [virtualMain] + scalars
+    }()
+
+    /// How far the device's own volume control (the one the system volume moves) turns its
+    /// output down, in dB at or below 0. Nil when the device has no such control, its output is
+    /// then fixed and nothing needs making up.
+    static func outputAttenuation(_ deviceID: AudioDeviceID) -> Float? {
+        guard let scalar = outputVolumeScalar(deviceID) else { return nil }
+        // The device's own taper when it publishes one, the scalar as an amplitude otherwise
+        for element in [kAudioObjectPropertyElementMain, 1] {
+            if let decibels = decibels(forScalar: scalar, element: element, of: deviceID) {
+                return decibels
+            }
+        }
+        return SystemVolumeCompensation.decibels(forScalar: scalar)
+    }
+
+    /// The system volume of the device as a 0...1 scalar, nil without a volume control
+    static func outputVolumeScalar(_ deviceID: AudioDeviceID) -> Float? {
+        for candidate in outputVolumeAddresses.prefix(2) {
+            var address = candidate
+            guard AudioObjectHasProperty(deviceID, &address) else { continue }
+            var volume = Float32(0)
+            var size = UInt32(MemoryLayout<Float32>.size)
+            guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &volume) == noErr,
+                  volume.isFinite else { continue }
+            return max(0, min(1, volume))
+        }
+        return nil
+    }
+
+    /// `scalar` as the element's control would set it, in dB below the control's maximum
+    private static func decibels(forScalar scalar: Float, element: AudioObjectPropertyElement,
+                                 of deviceID: AudioDeviceID) -> Float? {
+        var convert = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalarToDecibels,
+                                                 mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+        var rangeAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeRangeDecibels,
+                                                      mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+        guard AudioObjectHasProperty(deviceID, &convert), AudioObjectHasProperty(deviceID, &rangeAddress) else {
+            return nil
+        }
+        // Translated in place: the scalar goes in, its level in dB comes out
+        var value = Float32(scalar)
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &convert, 0, nil, &size, &value) == noErr else { return nil }
+        var range = AudioValueRange()
+        var rangeSize = UInt32(MemoryLayout<AudioValueRange>.size)
+        guard AudioObjectGetPropertyData(deviceID, &rangeAddress, 0, nil, &rangeSize, &range) == noErr,
+              range.mMaximum.isFinite, range.mMaximum > range.mMinimum else { return nil }
+        // At the bottom of the range the control is as good as silent
+        if Double(value) <= range.mMinimum { return -.infinity }
+        let attenuation = Double(value) - range.mMaximum
+        return attenuation.isFinite ? Float(min(attenuation, 0)) : nil
     }
 }
 

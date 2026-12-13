@@ -18,6 +18,7 @@ final class SettingsManager {
     static let defaultPitchVariation: Float = 0.0
     static let defaultMouseSoundEnabled: Bool = false
     static let defaultSoftClippingEnabled: Bool = false
+    static let defaultConstantVolumeEnabled: Bool = false
     static let defaultAutoEnableOnHeadphone: Bool = false
     static let defaultSpatialAudioEnabled: Bool = false
     static let defaultSpatialWidth: Float = SpatialMath.defaultWidth
@@ -120,6 +121,12 @@ final class SettingsManager {
         set { UserDefaults.softClippingEnabled = newValue }
     }
     
+    /// Whether to make up for the system output volume so Thock's loudness stays the same.
+    var constantVolumeEnabled: Bool {
+        get { UserDefaults.constantVolumeEnabled }
+        set { UserDefaults.constantVolumeEnabled = newValue }
+    }
+
     /// Whether to position sounds by key and cursor location.
     var spatialAudioEnabled: Bool {
         get { UserDefaults.spatialAudioEnabled }
@@ -214,6 +221,7 @@ private extension UserDefaults {
         static let pitchVariation = "pitchVariation"
         static let mouseSoundEnabled = "mouseSoundEnabled"
         static let softClippingEnabled = "softClippingEnabled"
+        static let constantVolumeEnabled = "constantVolumeEnabled"
         static let autoEnableOnHeadphone = "autoEnableOnHeadphone"
         static let spatialAudioEnabled = "spatialAudioEnabled"
         static let spatialWidth = "spatialWidth"
@@ -393,6 +401,18 @@ private extension UserDefaults {
         }
         set {
             standard.set(newValue, forKey: Keys.softClippingEnabled)
+        }
+    }
+
+    static var constantVolumeEnabled: Bool {
+        get {
+            guard standard.object(forKey: Keys.constantVolumeEnabled) != nil else {
+                return SettingsManager.defaultConstantVolumeEnabled
+            }
+            return standard.bool(forKey: Keys.constantVolumeEnabled)
+        }
+        set {
+            standard.set(newValue, forKey: Keys.constantVolumeEnabled)
         }
     }
 

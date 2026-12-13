@@ -249,6 +249,17 @@ final class SettingsEngine {
         NotificationCenter.default.post(name: .softClippingDidChange, object: nil)
     }
 
+    // MARK: - Constant Volume
+
+    func isConstantVolumeEnabled() -> Bool {
+        return SettingsManager.shared.constantVolumeEnabled
+    }
+
+    func setConstantVolumeEnabled(_ enabled: Bool) {
+        SettingsManager.shared.constantVolumeEnabled = enabled
+        NotificationCenter.default.post(name: .constantVolumeDidChange, object: nil)
+    }
+
     // MARK: - Spatial Audio
     
     func isSpatialAudioEnabled() -> Bool {
@@ -466,6 +477,7 @@ extension Notification.Name {
     static let mouseSoundDidChange = Notification.Name("mouseSoundDidChange")
     static let spatialAudioDidChange = Notification.Name("spatialAudioDidChange")
     static let softClippingDidChange = Notification.Name("softClippingDidChange")
+    static let constantVolumeDidChange = Notification.Name("constantVolumeDidChange")
     static let cleaningModeDidChange = Notification.Name("cleaningModeDidChange")
     static let appFilterDidChange = Notification.Name("appFilterDidChange")
 }
