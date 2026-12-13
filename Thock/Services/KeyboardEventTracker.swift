@@ -21,6 +21,13 @@ class KeyboardEventTracker {
     /// Invoked when the tracker drops its held-key state (tap re-enable,
     /// stop tracking): overlays should clear any held-key visuals.
     var onKeyVisualReset: (() -> Void)?
+
+    /// Invoked on main when the tap can't be created or has lost its permission
+    /// (Input Monitoring missing or revoked): the app should ask for it again.
+    var onTapUnavailable: (() -> Void)?
+
+    /// Whether the event tap exists and is delivering events.
+    var isTracking: Bool { eventMonitor != nil }
     
     private var cleaningModeObserver: NSObjectProtocol?
     private var tapIsActive = false
@@ -60,7 +67,7 @@ class KeyboardEventTracker {
         eventMonitor = CGEvent.tapCreate(
             tap: .cghidEventTap,
             place: .tailAppendEventTap,
-            options: tapIsActive ? .defaultTap : .listenOnly,
+            options: PermissionHelper.keyboardTapOptions(cleaningMode: tapIsActive),
             eventsOfInterest: eventMask,
             callback: { _, type, event, userInfo in
                 guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
@@ -166,8 +173,19 @@ class KeyboardEventTracker {
             runLoopSource = source
             trackedRunLoop = runLoop
             CGEvent.tapEnable(tap: eventMonitor, enable: true)
+        } else if tapIsActive {
+            // Swallowing keys needs Accessibility. Without it, leave cleaning mode off and
+            // keep normal sound working with a listen-only tap.
+            Logger.keyboard.error("Failed to create cleaning mode event tap, falling back to listen-only")
+            SettingsManager.shared.isCleaningMode = false
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .cleaningModeDidChange, object: nil)
+            }
+            PermissionHelper.requestAccessibility()
+            startTracking()
         } else {
-            Logger.keyboard.error("Failed to create event tap")
+            Logger.keyboard.error("Failed to create event tap, Input Monitoring is likely missing")
+            DispatchQueue.main.async { [weak self] in self?.onTapUnavailable?() }
         }
     }
     
@@ -217,6 +235,10 @@ class KeyboardEventTracker {
         CGEvent.tapEnable(tap: eventMonitor, enable: true)
         tapReEnableCount += 1
         Logger.keyboard.warning("Event tap was disabled by the system and re-enabled (re-enable #\(self.tapReEnableCount))")
+        if !PermissionHelper.canListenToInput() {
+            Logger.keyboard.error("Event tap lost its Input Monitoring permission")
+            DispatchQueue.main.async { [weak self] in self?.onTapUnavailable?() }
+        }
     }
     
     private func currentTime() -> Double {

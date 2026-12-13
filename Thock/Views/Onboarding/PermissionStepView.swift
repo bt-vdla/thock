@@ -1,43 +1,40 @@
 import SwiftUI
 import ApplicationServices
 
+/// Watches the Input Monitoring permission while the onboarding or recovery window is
+/// shown, and tells the app to retry its event taps as soon as access is granted.
 @available(macOS 14.0, *)
 @Observable
-final class AccessibilityPermissionWatcher {
-    private(set) var isGranted = AccessibilityPermissionWatcher.isTrusted()
+final class InputMonitoringPermissionWatcher {
+    private(set) var isGranted = PermissionHelper.canListenToInput()
     private(set) var didOpenSettings = false
     @ObservationIgnored private var timer: Timer?
 
     init() {
+        // The window is showing: give the app a chance to pick up a grant made meanwhile.
+        PermissionHelper.requestRecheck()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self else { return }
-            let granted = AccessibilityPermissionWatcher.isTrusted()
-            if granted != self.isGranted { self.isGranted = granted }
+            let granted = PermissionHelper.canListenToInput()
+            guard granted != self.isGranted else { return }
+            self.isGranted = granted
+            if granted { PermissionHelper.requestRecheck() }
         }
     }
 
     deinit { timer?.invalidate() }
 
-    static func isTrusted() -> Bool {
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "onboardingSimulateNoAccess") { return false }
-        #endif
-        return AXIsProcessTrusted()
-    }
-
     func requestAccess() {
         didOpenSettings = true
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        // Adds Thock to the Input Monitoring list (and prompts once), then opens the pane.
+        PermissionHelper.requestInputMonitoring()
+        PermissionHelper.openSettings(for: .inputMonitoring)
     }
 }
 
 @available(macOS 14.0, *)
 struct PermissionStepView: View {
-    let watcher: AccessibilityPermissionWatcher
+    let watcher: InputMonitoringPermissionWatcher
     @State private var audio = OnboardingAudio.shared
 
     private enum RowState { case done, active, pending }

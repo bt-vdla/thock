@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UtilitiesSettingsView: View {
     @State private var isCleaningMode = SettingsEngine.shared.isCleaningModeEnabled()
+    @State private var hasAccessibility = PermissionHelper.isAccessibilityGranted()
     @State private var refreshID = UUID()
     
     var body: some View {
@@ -18,10 +19,24 @@ struct UtilitiesSettingsView: View {
                                 .labelsHidden()
                                 .onChange(of: isCleaningMode) { newValue in
                                     SettingsEngine.shared.setCleaningMode(newValue)
+                                    hasAccessibility = PermissionHelper.isAccessibilityGranted()
                                 }
                         ),
-                        isLast: true
+                        isLast: hasAccessibility
                     )
+                    if !hasAccessibility {
+                        SettingsRowView(
+                            title: L10n.cleaningModeNeedsAccessibility,
+                            subtitle: L10n.cleaningModeNeedsAccessibilitySubtitle,
+                            control: AnyView(
+                                Button(L10n.grantAccess) {
+                                    PermissionHelper.openSettings(for: .accessibility)
+                                }
+                                .controlSize(.small)
+                            ),
+                            isLast: true
+                        )
+                    }
                 }
                 
                 Spacer()
@@ -32,6 +47,10 @@ struct UtilitiesSettingsView: View {
         .ignoresSafeArea(edges: .top)
         .onReceive(NotificationCenter.default.publisher(for: .cleaningModeDidChange)) { _ in
             isCleaningMode = SettingsEngine.shared.isCleaningModeEnabled()
+            hasAccessibility = PermissionHelper.isAccessibilityGranted()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            hasAccessibility = PermissionHelper.isAccessibilityGranted()
         }
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { _ in
             refreshID = UUID()

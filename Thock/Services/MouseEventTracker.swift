@@ -25,6 +25,13 @@ class MouseEventTracker {
     private var trackedRunLoop: CFRunLoop?
     private var settingsObserver: NSObjectProtocol?
     private var tapReEnableCount = 0
+
+    /// Invoked on main when the tap can't be created or has lost its permission
+    /// (Input Monitoring missing or revoked).
+    var onTapUnavailable: (() -> Void)?
+
+    /// Whether the event tap exists.
+    var isTracking: Bool { eventMonitor != nil }
     
     init() {
         // Observe mouse sound setting changes to start/stop tracking dynamically
@@ -125,7 +132,9 @@ class MouseEventTracker {
             trackedRunLoop = runLoop
             CGEvent.tapEnable(tap: eventMonitor, enable: true)
         } else {
-            Logger.lifecycle.error("Failed to create mouse event tap")
+            // A listen-only tap needs Input Monitoring, same as the keyboard tap.
+            Logger.lifecycle.error("Failed to create mouse event tap, Input Monitoring is likely missing")
+            DispatchQueue.main.async { [weak self] in self?.onTapUnavailable?() }
         }
     }
     
@@ -153,5 +162,9 @@ class MouseEventTracker {
         CGEvent.tapEnable(tap: eventMonitor, enable: true)
         tapReEnableCount += 1
         Logger.lifecycle.warning("Mouse event tap was disabled by the system and re-enabled (re-enable #\(self.tapReEnableCount))")
+        if !PermissionHelper.canListenToInput() {
+            Logger.lifecycle.error("Mouse event tap lost its Input Monitoring permission")
+            DispatchQueue.main.async { [weak self] in self?.onTapUnavailable?() }
+        }
     }
 }

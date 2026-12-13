@@ -1320,6 +1320,36 @@ struct L10n {
         }
     }
     
+    static var cleaningModeNeedsAccessibility: String {
+        switch lang {
+        case .english: return "Accessibility access required"
+        case .spanish: return "Se requiere acceso de Accesibilidad"
+        case .french: return "Accès Accessibilité requis"
+        case .chinese: return "需要辅助功能权限"
+        case .japanese: return "アクセシビリティへのアクセスが必要です"
+        case .german: return "Bedienungshilfen-Zugriff erforderlich"
+        case .vietnamese: return "Cần quyền Trợ năng"
+        case .italian: return "Accesso Accessibilità richiesto"
+        case .portuguese: return "Acesso de Acessibilidade necessário"
+        case .russian: return "Требуется универсальный доступ"
+        }
+    }
+
+    static var cleaningModeNeedsAccessibilitySubtitle: String {
+        switch lang {
+        case .english: return "Blocking keyboard input needs Accessibility access. Key sounds only need Input Monitoring and keep working without it."
+        case .spanish: return "Bloquear el teclado requiere acceso de Accesibilidad. Los sonidos de teclas solo necesitan Monitorización de entrada y siguen funcionando sin él."
+        case .french: return "Le blocage du clavier nécessite l'accès Accessibilité. Les sons des touches n'ont besoin que de la surveillance de l'entrée et fonctionnent sans lui."
+        case .chinese: return "屏蔽键盘输入需要辅助功能权限。按键音效只需要输入监控权限，没有辅助功能权限也能正常工作。"
+        case .japanese: return "キーボード入力のブロックにはアクセシビリティへのアクセスが必要です。キー音は入力監視だけで動作し、アクセシビリティがなくても使えます。"
+        case .german: return "Zum Blockieren der Tastatureingabe ist Bedienungshilfen-Zugriff nötig. Tastengeräusche brauchen nur die Eingabeüberwachung und funktionieren auch ohne ihn."
+        case .vietnamese: return "Chặn bàn phím cần quyền Trợ năng. Âm thanh phím chỉ cần quyền Giám sát đầu vào và vẫn hoạt động khi không có quyền này."
+        case .italian: return "Bloccare la tastiera richiede l'accesso Accessibilità. I suoni dei tasti richiedono solo il monitoraggio dell'input e funzionano anche senza."
+        case .portuguese: return "Bloquear o teclado exige acesso de Acessibilidade. Os sons das teclas só precisam do Monitoramento de Entrada e continuam funcionando sem ele."
+        case .russian: return "Для блокировки клавиатуры нужен универсальный доступ. Звукам клавиш достаточно мониторинга ввода, и без него они продолжают работать."
+        }
+    }
+
     static var toggleCleaningMode: String {
         switch lang {
         case .english: return "Toggle Cleaning Mode"
@@ -2120,16 +2150,16 @@ struct L10n {
 
     static var onboardingAccessTitle: String {
         switch lang {
-        case .english: return "Allow Accessibility access"
-        case .spanish: return "Permitir acceso de Accesibilidad"
-        case .french: return "Autoriser l'accès Accessibilité"
-        case .chinese: return "允许辅助功能访问"
-        case .japanese: return "アクセシビリティへのアクセスを許可"
-        case .german: return "Bedienungshilfen-Zugriff erlauben"
-        case .vietnamese: return "Cho phép quyền Trợ năng"
-        case .italian: return "Consenti l'accesso Accessibilità"
-        case .portuguese: return "Permitir acesso de Acessibilidade"
-        case .russian: return "Разрешите универсальный доступ"
+        case .english: return "Allow Input Monitoring"
+        case .spanish: return "Permitir Monitorización de entrada"
+        case .french: return "Autoriser la surveillance de l'entrée"
+        case .chinese: return "允许输入监控"
+        case .japanese: return "入力監視を許可"
+        case .german: return "Eingabeüberwachung erlauben"
+        case .vietnamese: return "Cho phép Giám sát đầu vào"
+        case .italian: return "Consenti il monitoraggio dell'input"
+        case .portuguese: return "Permitir Monitoramento de Entrada"
+        case .russian: return "Разрешите мониторинг ввода"
         }
     }
 
@@ -2165,16 +2195,16 @@ struct L10n {
 
     static var onboardingAccessPath: String {
         switch lang {
-        case .english: return "Privacy & Security › Accessibility"
-        case .spanish: return "Privacidad y seguridad › Accesibilidad"
-        case .french: return "Confidentialité et sécurité › Accessibilité"
-        case .chinese: return "隐私与安全性 › 辅助功能"
-        case .japanese: return "プライバシーとセキュリティ › アクセシビリティ"
-        case .german: return "Datenschutz & Sicherheit › Bedienungshilfen"
-        case .vietnamese: return "Quyền riêng tư & Bảo mật › Trợ năng"
-        case .italian: return "Privacy e sicurezza › Accessibilità"
-        case .portuguese: return "Privacidade e Segurança › Acessibilidade"
-        case .russian: return "Конфиденциальность и безопасность › Универсальный доступ"
+        case .english: return "Privacy & Security › Input Monitoring"
+        case .spanish: return "Privacidad y seguridad › Monitorización de entrada"
+        case .french: return "Confidentialité et sécurité › Surveillance de l'entrée"
+        case .chinese: return "隐私与安全性 › 输入监控"
+        case .japanese: return "プライバシーとセキュリティ › 入力監視"
+        case .german: return "Datenschutz & Sicherheit › Eingabeüberwachung"
+        case .vietnamese: return "Quyền riêng tư & Bảo mật › Giám sát đầu vào"
+        case .italian: return "Privacy e sicurezza › Monitoraggio dell'input"
+        case .portuguese: return "Privacidade e Segurança › Monitoramento de Entrada"
+        case .russian: return "Конфиденциальность и безопасность › Мониторинг ввода"
         }
     }
 

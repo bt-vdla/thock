@@ -22,6 +22,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         return defaults.bool(forKey: Self.forceKey) || !defaults.bool(forKey: Self.completedKey)
     }
 
+    var isShowingOnboarding: Bool { window != nil }
+
     func isOnboardingWindow(_ candidate: NSWindow?) -> Bool {
         candidate != nil && candidate === window
     }

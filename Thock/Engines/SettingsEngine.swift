@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 final class SettingsEngine {
     static let shared = SettingsEngine()
@@ -51,13 +52,20 @@ final class SettingsEngine {
     
     @discardableResult
     func toggleCleaningMode() -> Bool {
-        let newState = !SettingsManager.shared.isCleaningMode
-        SettingsManager.shared.isCleaningMode = newState
-        NotificationCenter.default.post(name: .cleaningModeDidChange, object: nil)
-        return newState
+        setCleaningMode(!SettingsManager.shared.isCleaningMode)
+        return SettingsManager.shared.isCleaningMode
     }
     
+    /// Turns cleaning mode on or off. Blocking keys needs Accessibility: without it
+    /// cleaning mode stays off, the permission is requested and normal sound keeps working.
     func setCleaningMode(_ enabled: Bool) {
+        if enabled && !PermissionHelper.canEnableCleaningMode(accessibilityGranted: PermissionHelper.isAccessibilityGranted()) {
+            Logger.settings.warning("Cleaning mode needs Accessibility access, leaving it off")
+            SettingsManager.shared.isCleaningMode = false
+            PermissionHelper.requestAccessibility()
+            NotificationCenter.default.post(name: .cleaningModeDidChange, object: nil)
+            return
+        }
         SettingsManager.shared.isCleaningMode = enabled
         NotificationCenter.default.post(name: .cleaningModeDidChange, object: nil)
     }

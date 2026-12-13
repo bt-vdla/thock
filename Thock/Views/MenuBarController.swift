@@ -140,7 +140,7 @@ class MenuBarController {
     
     private func addAuthorizeMenuItem() {
         menu.addItem(createMenuLabel(L10n.missingPermissions))
-        let item = NSMenuItem(title: L10n.grantAccess, action: #selector(openAccessibilitySettings), keyEquivalent: "")
+        let item = NSMenuItem(title: L10n.grantAccess, action: #selector(openInputMonitoringSettings), keyEquivalent: "")
         item.target = self
         menu.addItem(item)
         let docsItem = NSMenuItem(title: L10n.openDocs, action: #selector(openPermissionsDocs), keyEquivalent: "")
@@ -517,6 +517,8 @@ class MenuBarController {
     // MARK: - Actions
     
     @objc private func onStatusBarIconClick(sender: NSStatusBarButton) {
+        // Cheap moment to notice a permission granted or revoked in System Settings.
+        PermissionHelper.requestRecheck()
         guard let event = NSApp.currentEvent else {
             handleLeftClick(sender: sender)
             return
@@ -609,8 +611,9 @@ class MenuBarController {
         SettingsEngine.shared.resetKeyOverlayPosition()
     }
     
-    @objc private func openAccessibilitySettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
+    @objc private func openInputMonitoringSettings() {
+        PermissionHelper.requestInputMonitoring()
+        PermissionHelper.openSettings(for: .inputMonitoring)
     }
     
     @objc private func openPermissionsDocs() {

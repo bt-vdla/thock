@@ -8,8 +8,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     var menuBarController: MenuBarController!
     private var keyboardEventTracker: KeyboardEventTracker!
     private var mouseEventTracker: MouseEventTracker!
-    private var permissionMonitor: DispatchSourceTimer?
-    private var accessibilityObserver: NSObjectProtocol?
+    private var isWaitingForPermission = false
+    private var permissionObservers: [NSObjectProtocol] = []
     private var didCompleteOneTimeSetup = false
     
     // MARK: - App Lifecycle
@@ -29,17 +29,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         }
         #endif
 
-        if AXIsProcessTrusted() {
+        startPermissionObservers()
+
+        if PermissionHelper.canListenToInput() {
             continueAppInitialization()
         } else {
-            menuBarController.setNeedsAuthorization(true)
-            showPermissionRecovery(takeFocus: true)
-            waitForPermissionsRestored()
+            // Ask up front (adds Thock to the Input Monitoring list) unless onboarding
+            // is about to walk the user through it.
+            if !isOnboardingVisible() { PermissionHelper.requestInputMonitoring() }
+            handleInputPermissionMissing(takeFocus: true)
         }
     }
     
     func applicationWillTerminate(_ notification: Notification) {
-        permissionMonitor?.cancel()
+        permissionObservers.forEach {
+            NotificationCenter.default.removeObserver($0)
+            DistributedNotificationCenter.default().removeObserver($0)
+        }
         keyboardEventTracker?.stopTracking()
         mouseEventTracker?.stopTracking()
         PipeListenerService.shared.cleanUp()
@@ -78,6 +84,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
                 KeyOverlayManager.shared.model.reset()
                 KeyHudManager.shared.model.reset()
             }
+            keyboardEventTracker.onTapUnavailable = { [weak self] in
+                self?.handleInputPermissionMissing(takeFocus: false)
+            }
             keyboardEventTracker.startTracking()
         }
     }
@@ -85,6 +94,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     private func initializeMouseEventTracker() {
         if mouseEventTracker == nil {
             mouseEventTracker = MouseEventTracker()
+            mouseEventTracker.onTapUnavailable = { [weak self] in
+                self?.handleInputPermissionMissing(takeFocus: false)
+            }
             mouseEventTracker.startTrackingIfEnabled()
         }
     }
@@ -96,68 +108,77 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     
     // MARK: - Permission Monitoring
     
-    private func startPermissionMonitor() {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + 1, repeating: 1.0)
-        timer.setEventHandler { [weak self] in
-            guard let self, !Self.isAccessibilityGranted() else { return }
-            DispatchQueue.main.async { self.handlePermissionsRevoked() }
-        }
-        timer.resume()
-        permissionMonitor = timer
-
-        accessibilityObserver = DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+    /// Permissions are re-checked on events instead of polled: when the app becomes active,
+    /// when the menu bar icon is clicked, and when the permission window sees a change.
+    /// A missing or revoked permission is also detected by the trackers themselves
+    /// (tap creation fails, or the tap gets disabled).
+    private func startPermissionObservers() {
+        permissionObservers.append(NotificationCenter.default.addObserver(
+            forName: .permissionRecheckRequested, object: nil, queue: .main
         ) { [weak self] _ in
+            self?.recheckPermissions()
+        })
+        permissionObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.recheckPermissions()
+        })
+        // Accessibility only matters for cleaning mode: leave it if access goes away.
+        permissionObservers.append(DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                guard let self, self.permissionMonitor != nil, !Self.isAccessibilityGranted() else { return }
-                self.handlePermissionsRevoked()
+                guard SettingsEngine.shared.isCleaningModeEnabled(), !PermissionHelper.isAccessibilityGranted() else { return }
+                Logger.lifecycle.warning("Accessibility revoked, turning cleaning mode off")
+                SettingsEngine.shared.setCleaningMode(false)
             }
-        }
-    }
-    
-    private static func isAccessibilityGranted() -> Bool {
-        guard AXIsProcessTrusted() else { return false }
-        var value: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString, &value)
-        return error != .apiDisabled
+        })
     }
 
-    private func handlePermissionsRevoked() {
-        permissionMonitor?.cancel()
-        permissionMonitor = nil
-        if let accessibilityObserver {
-            DistributedNotificationCenter.default().removeObserver(accessibilityObserver)
-            self.accessibilityObserver = nil
+    private func recheckPermissions() {
+        if SettingsEngine.shared.isCleaningModeEnabled(), !PermissionHelper.isAccessibilityGranted() {
+            SettingsEngine.shared.setCleaningMode(false)
         }
 
-        SettingsEngine.shared.setCleaningMode(false)
+        let canListen = PermissionHelper.canListenToInput()
+        if isWaitingForPermission {
+            guard canListen else { return }
+            Logger.lifecycle.info("Input Monitoring granted, starting event trackers")
+            isWaitingForPermission = false
+            menuBarController.setNeedsAuthorization(false)
+            continueAppInitialization()
+        } else if !canListen, keyboardEventTracker != nil {
+            Logger.lifecycle.warning("Input Monitoring revoked, stopping event trackers")
+            handleInputPermissionMissing(takeFocus: false)
+        }
+    }
+
+    /// Stops the trackers and shows the permission window until Input Monitoring is back.
+    private func handleInputPermissionMissing(takeFocus: Bool) {
+        if SettingsEngine.shared.isCleaningModeEnabled() {
+            SettingsEngine.shared.setCleaningMode(false)
+        }
         keyboardEventTracker?.stopTracking()
         keyboardEventTracker = nil
         mouseEventTracker?.stopTracking()
         mouseEventTracker = nil
-        
+
+        isWaitingForPermission = true
         menuBarController.setNeedsAuthorization(true)
-        showPermissionRecovery(takeFocus: false)
-        waitForPermissionsRestored()
+        showPermissionRecovery(takeFocus: takeFocus)
+    }
+
+    private func isOnboardingVisible() -> Bool {
+        if #available(macOS 14.0, *) {
+            return MainActor.assumeIsolated { OnboardingWindowController.shared.isShowingOnboarding }
+        }
+        return false
     }
 
     private func showPermissionRecovery(takeFocus: Bool) {
         if #available(macOS 14.0, *) {
             MainActor.assumeIsolated {
                 OnboardingWindowController.shared.showPermissionRecovery(takeFocus: takeFocus)
-            }
-        }
-    }
-    
-    private func waitForPermissionsRestored() {
-        DispatchQueue.global(qos: .utility).async {
-            while !Self.isAccessibilityGranted() {
-                Thread.sleep(forTimeInterval: 1.0)
-            }
-            DispatchQueue.main.async {
-                self.menuBarController.setNeedsAuthorization(false)
-                self.continueAppInitialization()
             }
         }
     }
@@ -175,16 +196,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     private func continueAppInitialization() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, error in
             if let error = error {
-                print("Error requesting notification permissions: \(error)")
+                Logger.lifecycle.error("Error requesting notification permissions: \(error.localizedDescription)")
             }
         }
 
         _ = PipeListenerService.shared
         initializeKeyboardEventTracker()
+        guard keyboardEventTracker?.isTracking == true else {
+            // Permission checks passed but the tap still can't be created (e.g. the
+            // permission moved in System Settings): treat it as missing.
+            handleInputPermissionMissing(takeFocus: false)
+            return
+        }
         NotificationCenter.default.post(name: .keyboardTrackingDidStart, object: nil)
         initializeMouseEventTracker()
         initializeAudioMonitor()
-        startPermissionMonitor()
 
         menuBarController.updateMenuBarIcon(for: AppEngine.shared.isEnabled())
         
