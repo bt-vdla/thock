@@ -45,6 +45,7 @@ class MenuBarController {
         DispatchQueue.main.async {
             self.setupMenu()
         }
+        updateIconVisibility()
         
         // StatusBarItem left/right click event
         if let button = statusBarItem.button {
@@ -76,6 +77,13 @@ class MenuBarController {
         
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleMenuBarIconVisibilityChange),
+            name: .menuBarIconVisibilityDidChange,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleLanguageChange),
             name: .languageDidChange,
             object: nil
@@ -97,6 +105,7 @@ class MenuBarController {
     
     public func setNeedsAuthorization(_ needs: Bool) {
         needsAuthorization = needs
+        updateIconVisibility()
         DispatchQueue.main.async { self.setupMenu() }
     }
     
@@ -112,6 +121,16 @@ class MenuBarController {
         statusBarItem.button?.image = NSImage(named: "MenuBarIcon")
         statusBarItem.button?.image?.isTemplate = true
         statusBarItem.button?.alphaValue = state ? 1.0 : 0.3
+    }
+    
+    /// Shows or hides the menu bar icon from the user's setting (#33).
+    func updateIconVisibility() {
+        let visible = MenuBarIconVisibility.isVisible(
+            hiddenByUser: SettingsEngine.shared.isMenuBarIconHidden(),
+            needsAuthorization: needsAuthorization
+        )
+        guard statusBarItem.isVisible != visible else { return }
+        statusBarItem.isVisible = visible
     }
     
     /// Toggles sound on/off.
@@ -547,6 +566,12 @@ class MenuBarController {
         }
     }
     
+    @objc private func handleMenuBarIconVisibilityChange() {
+        DispatchQueue.main.async {
+            self.updateIconVisibility()
+        }
+    }
+    
     @objc private func handleLanguageChange() {
         DispatchQueue.main.async {
             self.setupMenu()
@@ -642,33 +667,7 @@ class MenuBarController {
     }
     
     @objc private func openSettings() {
-        openSettingsWindow()
-    }
-    
-    private func openSettingsWindow() {
-        // Check if settings window already exists
-        if let existingWindow = NSApplication.shared.windows.first(where: { $0.contentView is NSHostingView<SettingsView> }) {
-            existingWindow.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-        
-        let settingsView = SettingsView()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.center()
-        window.title = "Settings"
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.toolbarStyle = .unified
-        window.contentView = NSHostingView(rootView: settingsView)
-        window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        SettingsWindowPresenter.show()
     }
 }
 

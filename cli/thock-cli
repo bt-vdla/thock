@@ -148,6 +148,10 @@ EOF
 fi
 
 # ─── Pipe commands ────────────────────────────────────────────────────────────
+#
+#   set-enabled true|false             turn sounds on or off
+#   show-settings                      open the settings window (also: open Thock again)
+#   set-menu-bar-icon visible|hidden   show or hide the menu bar icon
 
 if [[ ! -p "$PIPE" ]]; then
   echo "Error: Thock pipe not found at: $PIPE"

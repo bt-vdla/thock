@@ -26,6 +26,20 @@ final class SettingsEngine {
         NotificationCenter.default.post(name: .settingsDidChange, object: nil)
     }
     
+    // MARK: - Menu Bar Icon
+    
+    func isMenuBarIconHidden() -> Bool {
+        return SettingsManager.shared.hideMenuBarIcon
+    }
+    
+    func setMenuBarIconHidden(_ hidden: Bool) {
+        guard hidden != SettingsManager.shared.hideMenuBarIcon else { return }
+        SettingsManager.shared.hideMenuBarIcon = hidden
+        Logger.settings.info("Menu bar icon \(hidden ? "hidden" : "shown", privacy: .public)")
+        NotificationCenter.default.post(name: .menuBarIconVisibilityDidChange, object: nil)
+        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
+    }
+    
     // MARK: - Modifier Key Sound
     
     func toggleModifierKeySound() -> Bool {
@@ -480,4 +494,5 @@ extension Notification.Name {
     static let constantVolumeDidChange = Notification.Name("constantVolumeDidChange")
     static let cleaningModeDidChange = Notification.Name("cleaningModeDidChange")
     static let appFilterDidChange = Notification.Name("appFilterDidChange")
+    static let menuBarIconVisibilityDidChange = Notification.Name("menuBarIconVisibilityDidChange")
 }

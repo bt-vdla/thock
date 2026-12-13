@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 final class PipeListenerService {
     static let shared = PipeListenerService()
@@ -98,6 +99,10 @@ final class PipeListenerService {
             handleSetSoundpackCommand(components: components)
         case "set-enabled":
             handleSetEnabledCommand(components: components)
+        case "show-settings":
+            handleShowSettingsCommand()
+        case "set-menu-bar-icon":
+            handleSetMenuBarIconCommand(components: components)
         default:
             print("[COMMAND] Unknown command '\(commandName)'")
         }
@@ -138,14 +143,7 @@ final class PipeListenerService {
         }
         
         let arg = components[1].lowercased()
-        let enabled: Bool
-        
-        switch arg {
-        case "true", "1", "yes", "on":
-            enabled = true
-        case "false", "0", "no", "off":
-            enabled = false
-        default:
+        guard let enabled = Self.parseBool(arg) else {
             print("[COMMAND] Invalid value for set-enabled: '\(arg)'")
             return
         }
@@ -154,6 +152,51 @@ final class PipeListenerService {
             AppEngine.shared.setEnabled(enabled)
             SettingsEngine.shared.refreshMenu()
             print("[COMMAND] Thock is now \(enabled ? "enabled" : "disabled")")
+        }
+    }
+    
+    /// Opens the settings window. The way back to settings when the menu bar icon is hidden (#33).
+    private func handleShowSettingsCommand() {
+        DispatchQueue.main.async {
+            SettingsWindowPresenter.show()
+            Logger.ui.info("Settings opened from the command line")
+        }
+    }
+    
+    private func handleSetMenuBarIconCommand(components: [String]) {
+        guard components.count == 2, let visible = Self.parseMenuBarIconVisibility(components[1]) else {
+            Logger.settings.error("Invalid set-menu-bar-icon command. Usage: set-menu-bar-icon visible|hidden")
+            return
+        }
+        DispatchQueue.main.async {
+            SettingsEngine.shared.setMenuBarIconHidden(!visible)
+        }
+    }
+    
+    // MARK: - Argument Parsing
+    
+    /// Reads a boolean argument: true/1/yes/on or false/0/no/off, any case.
+    static func parseBool(_ argument: String) -> Bool? {
+        switch argument.lowercased() {
+        case "true", "1", "yes", "on":
+            return true
+        case "false", "0", "no", "off":
+            return false
+        default:
+            return nil
+        }
+    }
+    
+    /// Reads the `set-menu-bar-icon` argument, returning whether the icon should be visible:
+    /// visible/show or hidden/hide, or any boolean `parseBool` accepts (true = visible).
+    static func parseMenuBarIconVisibility(_ argument: String) -> Bool? {
+        switch argument.lowercased() {
+        case "visible", "show", "shown":
+            return true
+        case "hidden", "hide":
+            return false
+        default:
+            return parseBool(argument)
         }
     }
 }

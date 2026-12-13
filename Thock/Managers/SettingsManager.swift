@@ -5,6 +5,7 @@ import Foundation
 final class SettingsManager {
     static let shared = SettingsManager()
     static let defaultOpenAtLogin: Bool = false
+    static let defaultHideMenuBarIcon: Bool = false
     static let defaultDisableModifierKeys: Bool = false
     static let defaultIgnoreRapidKeyEvents: Bool = false
     static let defaultAutoMuteOnMusicPlayback: Bool = false
@@ -40,6 +41,13 @@ final class SettingsManager {
     var openAtLogin: Bool {
         get { UserDefaults.openAtLogin }
         set { UserDefaults.openAtLogin = newValue }
+    }
+    
+    /// Whether the menu bar icon is hidden. Settings stay reachable by opening the app
+    /// again or through `thock-cli show-settings`.
+    var hideMenuBarIcon: Bool {
+        get { UserDefaults.hideMenuBarIcon }
+        set { UserDefaults.hideMenuBarIcon = newValue }
     }
     
     /// Whether modifier keys should be ignored in sound playback.
@@ -208,6 +216,7 @@ final class SettingsManager {
 private extension UserDefaults {
     private enum Keys {
         static let openAtLogin = "openAtLogin"
+        static let hideMenuBarIcon = "hideMenuBarIcon"
         static let disableModifierKeys = "disableModifierKeys"
         static let ignoreRapidKeyEvents = "ignoreRapidKeyEvents"
         static let autoMuteOnMusicPlayback = "autoMuteOnMusicPlayback"
@@ -245,6 +254,18 @@ private extension UserDefaults {
         }
         set {
             standard.set(newValue, forKey: Keys.openAtLogin)
+        }
+    }
+    
+    static var hideMenuBarIcon: Bool {
+        get {
+            if standard.object(forKey: Keys.hideMenuBarIcon) == nil {
+                return SettingsManager.defaultHideMenuBarIcon
+            }
+            return standard.bool(forKey: Keys.hideMenuBarIcon)
+        }
+        set {
+            standard.set(newValue, forKey: Keys.hideMenuBarIcon)
         }
     }
     

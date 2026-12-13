@@ -48,6 +48,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         }
     }
     
+    /// Opening Thock again while it runs (Finder, Spotlight, Launchpad, `open -a Thock`)
+    /// shows settings: the way back when the menu bar icon is hidden (#33).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if isOnboardingVisible() {
+            NSApp.activate(ignoringOtherApps: true)
+            return false
+        }
+        Logger.lifecycle.info("App reopened, showing settings")
+        SettingsWindowPresenter.show()
+        return false
+    }
+    
     func applicationWillTerminate(_ notification: Notification) {
         permissionObservers.forEach {
             NotificationCenter.default.removeObserver($0)

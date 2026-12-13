@@ -211,6 +211,103 @@ struct L10n {
         }
     }
     
+    // MARK: - Menu Bar Icon
+    static var hideMenuBarIcon: String {
+        switch lang {
+        case .english: return "Hide menu bar icon"
+        case .spanish: return "Ocultar el icono de la barra de menús"
+        case .french: return "Masquer l’icône de la barre des menus"
+        case .chinese: return "隐藏菜单栏图标"
+        case .japanese: return "メニューバーアイコンを非表示"
+        case .german: return "Menüleistensymbol ausblenden"
+        case .vietnamese: return "Ẩn biểu tượng trên thanh menu"
+        case .italian: return "Nascondi l’icona nella barra dei menu"
+        case .portuguese: return "Ocultar o ícone da barra de menus"
+        case .russian: return "Скрыть значок в строке меню"
+        case .polish: return "Ukryj ikonę na pasku menu"
+        }
+    }
+    
+    static var hideMenuBarIconSubtitle: String {
+        switch lang {
+        case .english: return "Open Thock again to show settings"
+        case .spanish: return "Abre Thock de nuevo para ver los ajustes"
+        case .french: return "Ouvrez Thock à nouveau pour afficher les réglages"
+        case .chinese: return "再次打开 Thock 即可显示设置"
+        case .japanese: return "Thock をもう一度開くと設定が表示されます"
+        case .german: return "Öffnen Sie Thock erneut, um die Einstellungen anzuzeigen"
+        case .vietnamese: return "Mở lại Thock để hiển thị cài đặt"
+        case .italian: return "Riapri Thock per mostrare le impostazioni"
+        case .portuguese: return "Abra o Thock novamente para mostrar as definições"
+        case .russian: return "Откройте Thock снова, чтобы показать настройки"
+        case .polish: return "Otwórz Thock ponownie, aby wyświetlić ustawienia"
+        }
+    }
+    
+    static var hideMenuBarIconAlertTitle: String {
+        switch lang {
+        case .english: return "Hide the menu bar icon?"
+        case .spanish: return "¿Ocultar el icono de la barra de menús?"
+        case .french: return "Masquer l’icône de la barre des menus ?"
+        case .chinese: return "隐藏菜单栏图标？"
+        case .japanese: return "メニューバーアイコンを非表示にしますか？"
+        case .german: return "Menüleistensymbol ausblenden?"
+        case .vietnamese: return "Ẩn biểu tượng trên thanh menu?"
+        case .italian: return "Nascondere l’icona nella barra dei menu?"
+        case .portuguese: return "Ocultar o ícone da barra de menus?"
+        case .russian: return "Скрыть значок в строке меню?"
+        case .polish: return "Ukryć ikonę na pasku menu?"
+        }
+    }
+    
+    static var hideMenuBarIconAlertMessage: String {
+        switch lang {
+        case .english: return "Thock keeps running and playing sounds. To get back to settings, open Thock again from Finder, Spotlight or Launchpad, or run “thock-cli show-settings” in Terminal. You can show the icon again from there."
+        case .spanish: return "Thock sigue funcionando y reproduciendo sonidos. Para volver a los ajustes, abre Thock de nuevo desde Finder, Spotlight o Launchpad, o ejecuta “thock-cli show-settings” en Terminal. Desde ahí puedes volver a mostrar el icono."
+        case .french: return "Thock continue de fonctionner et de jouer des sons. Pour revenir aux réglages, ouvrez à nouveau Thock depuis le Finder, Spotlight ou Launchpad, ou exécutez « thock-cli show-settings » dans Terminal. Vous pourrez y réafficher l’icône."
+        case .chinese: return "Thock 会继续运行并播放声音。要返回设置，请从访达、聚焦或启动台再次打开 Thock，或在终端中运行“thock-cli show-settings”。你可以在那里重新显示图标。"
+        case .japanese: return "Thock は引き続き動作し、サウンドを再生します。設定に戻るには、Finder、Spotlight、または Launchpad から Thock をもう一度開くか、ターミナルで「thock-cli show-settings」を実行してください。そこでアイコンを再表示できます。"
+        case .german: return "Thock läuft weiter und spielt Töne ab. Um zu den Einstellungen zurückzukehren, öffnen Sie Thock erneut über den Finder, Spotlight oder das Launchpad oder führen Sie „thock-cli show-settings“ im Terminal aus. Dort können Sie das Symbol wieder einblenden."
+        case .vietnamese: return "Thock vẫn tiếp tục chạy và phát âm thanh. Để quay lại cài đặt, hãy mở lại Thock từ Finder, Spotlight hoặc Launchpad, hoặc chạy “thock-cli show-settings” trong Terminal. Bạn có thể hiện lại biểu tượng tại đó."
+        case .italian: return "Thock continua a funzionare e a riprodurre i suoni. Per tornare alle impostazioni, riapri Thock dal Finder, da Spotlight o dal Launchpad, oppure esegui “thock-cli show-settings” nel Terminale. Da lì puoi mostrare di nuovo l’icona."
+        case .portuguese: return "O Thock continua a funcionar e a reproduzir sons. Para voltar às definições, abra o Thock novamente a partir do Finder, do Spotlight ou do Launchpad, ou execute “thock-cli show-settings” no Terminal. Aí pode voltar a mostrar o ícone."
+        case .russian: return "Thock продолжит работать и воспроизводить звуки. Чтобы вернуться к настройкам, снова откройте Thock из Finder, Spotlight или Launchpad либо выполните «thock-cli show-settings» в Терминале. Там же можно снова показать значок."
+        case .polish: return "Thock nadal działa i odtwarza dźwięki. Aby wrócić do ustawień, otwórz Thock ponownie z Findera, Spotlight lub Launchpada albo uruchom „thock-cli show-settings” w Terminalu. Stamtąd możesz ponownie pokazać ikonę."
+        }
+    }
+    
+    static var hideMenuBarIconConfirm: String {
+        switch lang {
+        case .english: return "Hide Icon"
+        case .spanish: return "Ocultar icono"
+        case .french: return "Masquer l’icône"
+        case .chinese: return "隐藏图标"
+        case .japanese: return "非表示にする"
+        case .german: return "Symbol ausblenden"
+        case .vietnamese: return "Ẩn biểu tượng"
+        case .italian: return "Nascondi icona"
+        case .portuguese: return "Ocultar ícone"
+        case .russian: return "Скрыть значок"
+        case .polish: return "Ukryj ikonę"
+        }
+    }
+    
+    static var cancel: String {
+        switch lang {
+        case .english: return "Cancel"
+        case .spanish: return "Cancelar"
+        case .french: return "Annuler"
+        case .chinese: return "取消"
+        case .japanese: return "キャンセル"
+        case .german: return "Abbrechen"
+        case .vietnamese: return "Hủy"
+        case .italian: return "Annulla"
+        case .portuguese: return "Cancelar"
+        case .russian: return "Отмена"
+        case .polish: return "Anuluj"
+        }
+    }
+    
     // MARK: - More Section
     static var more: String {
         switch lang {

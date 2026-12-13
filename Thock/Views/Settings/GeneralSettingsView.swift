@@ -2,6 +2,8 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     @State private var openAtLogin = SettingsEngine.shared.isOpenAtLoginEnabled()
+    @State private var hideMenuBarIcon = SettingsEngine.shared.isMenuBarIconHidden()
+    @State private var showHideMenuBarIconConfirmation = false
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var refreshID = UUID()
     
@@ -57,6 +59,28 @@ struct GeneralSettingsView: View {
                     )
                     
                     SettingsRowView(
+                        title: L10n.hideMenuBarIcon,
+                        subtitle: L10n.hideMenuBarIconSubtitle,
+                        control: AnyView(
+                            Toggle(L10n.hideMenuBarIcon, isOn: Binding(
+                                get: { hideMenuBarIcon },
+                                set: { newValue in
+                                    if newValue {
+                                        // Confirm first: say how to get back to settings.
+                                        showHideMenuBarIconConfirmation = true
+                                    } else {
+                                        hideMenuBarIcon = false
+                                        SettingsEngine.shared.setMenuBarIconHidden(false)
+                                    }
+                                }
+                            ))
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .labelsHidden()
+                        )
+                    )
+                    
+                    SettingsRowView(
                         title: L10n.language,
                         subtitle: L10n.languageSubtitle,
                         control: AnyView(
@@ -97,8 +121,18 @@ struct GeneralSettingsView: View {
         }
         .id(refreshID)
         .ignoresSafeArea(edges: .top)
+        .alert(L10n.hideMenuBarIconAlertTitle, isPresented: $showHideMenuBarIconConfirmation) {
+            Button(L10n.hideMenuBarIconConfirm) {
+                hideMenuBarIcon = true
+                SettingsEngine.shared.setMenuBarIconHidden(true)
+            }
+            Button(L10n.cancel, role: .cancel) {}
+        } message: {
+            Text(L10n.hideMenuBarIconAlertMessage)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDidChange)) { _ in
             openAtLogin = SettingsEngine.shared.isOpenAtLoginEnabled()
+            hideMenuBarIcon = SettingsEngine.shared.isMenuBarIconHidden()
         }
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { _ in
             refreshID = UUID()
