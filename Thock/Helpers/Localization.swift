@@ -13,6 +13,7 @@ enum AppLanguage: String, CaseIterable {
     case italian = "it"
     case portuguese = "pt"
     case russian = "ru"
+    case polish = "pl"
     
     var displayName: String {
         switch self {
@@ -26,21 +27,20 @@ enum AppLanguage: String, CaseIterable {
         case .italian: return "Italiano"
         case .portuguese: return "Português"
         case .russian: return "Русский"
+        case .polish: return "Polski"
         }
     }
     
     static func fromSystem() -> AppLanguage {
-        guard let preferred = Locale.preferredLanguages.first else { return .english }
-        if preferred.hasPrefix("pt") { return .portuguese }
-        if preferred.hasPrefix("es") { return .spanish }
-        if preferred.hasPrefix("fr") { return .french }
-        if preferred.hasPrefix("zh") { return .chinese }
-        if preferred.hasPrefix("ja") { return .japanese }
-        if preferred.hasPrefix("ru") { return .russian }
-        if preferred.hasPrefix("de") { return .german }
-        if preferred.hasPrefix("vi") { return .vietnamese }
-        if preferred.hasPrefix("it") { return .italian }
-        return .english
+        fromPreferredLanguages(Locale.preferredLanguages)
+    }
+
+    /// Picks the app language for the first of the user's preferred languages,
+    /// matching on its language code ("pl-PL" -> Polish, "zh-Hans-CN" -> Chinese).
+    static func fromPreferredLanguages(_ preferredLanguages: [String]) -> AppLanguage {
+        guard let preferred = preferredLanguages.first else { return .english }
+        let languageCode = String(preferred.prefix(2)).lowercased()
+        return AppLanguage(rawValue: languageCode) ?? .english
     }
 }
 
@@ -94,6 +94,7 @@ struct L10n {
         case .italian: return "Generali"
         case .portuguese: return "Geral"
         case .russian: return "Основные"
+        case .polish: return "Ogólne"
         }
     }
     
@@ -109,6 +110,7 @@ struct L10n {
         case .italian: return "Suono"
         case .portuguese: return "Som"
         case .russian: return "Звук"
+        case .polish: return "Dźwięk"
         }
     }
     
@@ -124,6 +126,7 @@ struct L10n {
         case .italian: return "Scorciatoie"
         case .portuguese: return "Atalhos"
         case .russian: return "Сочетания клавиш"
+        case .polish: return "Skróty klawiszowe"
         }
     }
     
@@ -140,6 +143,7 @@ struct L10n {
         case .italian: return "Sistema"
         case .portuguese: return "Sistema"
         case .russian: return "Система"
+        case .polish: return "System"
         }
     }
     
@@ -155,6 +159,7 @@ struct L10n {
         case .italian: return "Apri Thock al login"
         case .portuguese: return "Abrir o Thock ao fazer login"
         case .russian: return "Запускать Thock при входе"
+        case .polish: return "Uruchom Thock podczas logowania"
         }
     }
     
@@ -170,6 +175,7 @@ struct L10n {
         case .italian: return "Apri automaticamente Thock all'avvio"
         case .portuguese: return "Abre o Thock automaticamente quando você faz login"
         case .russian: return "Автоматически запускать Thock при входе в систему"
+        case .polish: return "Automatycznie uruchom Thock kiedy się zalogujesz"
         }
     }
     
@@ -185,6 +191,7 @@ struct L10n {
         case .italian: return "Lingua"
         case .portuguese: return "Idioma"
         case .russian: return "Язык"
+        case .polish: return "Język"
         }
     }
     
@@ -200,6 +207,7 @@ struct L10n {
         case .italian: return "Scegli la tua lingua preferita"
         case .portuguese: return "Escolha o seu idioma preferido"
         case .russian: return "Выберите предпочитаемый язык"
+        case .polish: return "Wybierz swój preferowany język"
         }
     }
     
@@ -216,6 +224,7 @@ struct L10n {
         case .italian: return "Altro"
         case .portuguese: return "Mais"
         case .russian: return "Дополнительно"
+        case .polish: return "Więcej"
         }
     }
     
@@ -231,6 +240,7 @@ struct L10n {
         case .italian: return "Riguardo questa versione"
         case .portuguese: return "Sobre esta versão"
         case .russian: return "Об этой версии"
+        case .polish: return "Informacje o wersji"
         }
     }
     
@@ -246,6 +256,7 @@ struct L10n {
         case .italian: return "Contribuisci"
         case .portuguese: return "Contribuir"
         case .russian: return "Внести вклад"
+        case .polish: return "Kontrybuuj"
         }
     }
     
@@ -261,6 +272,7 @@ struct L10n {
         case .italian: return "Segnala un bug"
         case .portuguese: return "Relatar um erro"
         case .russian: return "Сообщить об ошибке"
+        case .polish: return "Zgłoś wystąpienie błędu"
         }
     }
     
@@ -277,6 +289,7 @@ struct L10n {
         case .italian: return "Uscita"
         case .portuguese: return "Saída"
         case .russian: return "Вывод"
+        case .polish: return "Wyjście"
         }
     }
     
@@ -292,11 +305,11 @@ struct L10n {
         case .italian: return "Volume"
         case .portuguese: return "Volume"
         case .russian: return "Громкость"
+        case .polish: return "Głośność"
         }
     }
     
     static var master: String {
-        // Use language codes so this key also supports the separate Russian localization PR.
         switch lang.rawValue {
         case "es": return "General"
         case "fr": return "Principal"
@@ -307,6 +320,7 @@ struct L10n {
         case "it": return "Generale"
         case "pt": return "Geral"
         case "ru": return "Общая"
+        case "pl": return "Główna"
         default: return "Master"
         }
     }
@@ -323,6 +337,7 @@ struct L10n {
         case .italian: return "Riproduci effetti audio tramite"
         case .portuguese: return "Reproduzir efeitos sonoros em"
         case .russian: return "Воспроизводить звуковые эффекты через"
+        case .polish: return "Odtwarzaj efekty dźwiękowe przez"
         }
     }
     
@@ -338,6 +353,7 @@ struct L10n {
         case .italian: return "Predefinito di sistema"
         case .portuguese: return "Padrão do sistema"
         case .russian: return "По умолчанию"
+        case .polish: return "Wybór systemowy"
         }
     }
     
@@ -353,6 +369,7 @@ struct L10n {
         case .italian: return "Filtri"
         case .portuguese: return "Filtros"
         case .russian: return "Фильтры"
+        case .polish: return "Filtry"
         }
     }
     
@@ -368,6 +385,7 @@ struct L10n {
         case .italian: return "Disattiva i suoni per i tasti modificatori"
         case .portuguese: return "Desativar som das teclas modificadoras"
         case .russian: return "Отключать звук для клавиш-модификаторов"
+        case .polish: return "Wyłącz dźwięk klawiszy modyfikujących"
         }
     }
     
@@ -383,6 +401,7 @@ struct L10n {
         case .italian: return "Silenzia i suoni quando si premono i tasti modificatori (Cmd, Shift, ecc.)"
         case .portuguese: return "Silencia os sons ao pressionar teclas modificadoras (Cmd, Shift etc.)"
         case .russian: return "Отключать звуки при нажатии клавиш-модификаторов (Cmd, Shift и т. д.)"
+        case .polish: return "Wycisz dźwięki podczas wciskania klawiszy modyfikujących (Cmd, Shift itp.)"
         }
     }
     
@@ -398,6 +417,7 @@ struct L10n {
         case .italian: return "Ignora pressioni rapide dei tasti"
         case .portuguese: return "Ignorar eventos rápidos de teclas"
         case .russian: return "Игнорировать быстрые нажатия клавиш"
+        case .polish: return "Ignoruj szybkie wciśnięcia klawiszy"
         }
     }
     
@@ -413,6 +433,7 @@ struct L10n {
         case .italian: return "Filtra i tasti premuti in successione troppo velocemente"
         case .portuguese: return "Ignora eventos de teclas que ocorrem em sequência rápida demais"
         case .russian: return "Игнорировать нажатия клавиш, следующие слишком быстро друг за другом"
+        case .polish: return "Pomiń wciśnięcia klawiszy następujące zbyt szybko po sobie"
         }
     }
     
@@ -428,6 +449,7 @@ struct L10n {
         case .italian: return "Silenzia automaticamente durante l'uso del microfono"
         case .portuguese: return "Silenciar automaticamente com o microfone em uso"
         case .russian: return "Отключать звук при использовании микрофона"
+        case .polish: return "Automatycznie wycisz, gdy mikrofon jest używany"
         }
     }
 
@@ -443,6 +465,7 @@ struct L10n {
         case .italian: return "Silenzia automaticamente i suoni quando un'app sta usando il microfono"
         case .portuguese: return "Silenciar automaticamente quando um app estiver usando o microfone"
         case .russian: return "Автоматически отключать звук, когда приложение использует микрофон"
+        case .polish: return "Automatycznie wycisz dźwięki, gdy jakaś aplikacja korzysta z mikrofonu"
         }
     }
 
@@ -458,6 +481,7 @@ struct L10n {
         case .italian: return "Silenzia automaticamente con app di musica"
         case .portuguese: return "Silenciar automaticamente com apps de música"
         case .russian: return "Отключать звук при воспроизведении музыки"
+        case .polish: return "Automatycznie wycisz podczas słuchania muzyki"
         }
     }
     
@@ -473,6 +497,7 @@ struct L10n {
         case .italian: return "Silenzia automaticamente i suoni quando Musica, Spotify o VLC sono in riproduzione"
         case .portuguese: return "Silenciar automaticamente quando Music, Spotify ou VLC estiverem reproduzindo"
         case .russian: return "Автоматически отключать звук при воспроизведении в Music, Spotify или VLC"
+        case .polish: return "Automatycznie wycisz dźwięki podczas odtwarzania Muzyki, Spotify lub VLC"
         }
     }
     
@@ -488,6 +513,7 @@ struct L10n {
         case .italian: return "Pacchetti audio"
         case .portuguese: return "Pacotes de som"
         case .russian: return "Звуковые наборы"
+        case .polish: return "Pakiety dźwięków"
         }
     }
     
@@ -503,6 +529,7 @@ struct L10n {
         case .italian: return "Aggiorna i pacchetti audio della tastiera"
         case .portuguese: return "Atualizar pacotes de som do teclado"
         case .russian: return "Обновить звуковые пакеты клавиатуры"
+        case .polish: return "Odśwież pakiety dźwięków klawiatury"
         }
     }
 
@@ -518,6 +545,7 @@ struct L10n {
         case .italian: return "Aggiorna i pacchetti audio del mouse"
         case .portuguese: return "Atualizar pacotes de som do mouse"
         case .russian: return "Обновить звуковые пакеты мыши"
+        case .polish: return "Odśwież pakiety dźwięków myszy"
         }
     }
 
@@ -533,6 +561,7 @@ struct L10n {
         case .italian: return "Riprova a caricare i pacchetti audio della tastiera"
         case .portuguese: return "Tentar carregar os pacotes de som do teclado novamente"
         case .russian: return "Повторить загрузку звуковых пакетов клавиатуры"
+        case .polish: return "Ponów wczytywanie pakietów dźwięków klawiatury"
         }
     }
 
@@ -548,6 +577,7 @@ struct L10n {
         case .italian: return "Riprova a caricare i pacchetti audio del mouse"
         case .portuguese: return "Tentar carregar os pacotes de som do mouse novamente"
         case .russian: return "Повторить загрузку звуковых пакетов мыши"
+        case .polish: return "Ponów wczytywanie pakietów dźwięków myszy"
         }
     }
 
@@ -563,6 +593,7 @@ struct L10n {
         case .italian: return "Rimuovi \(name)"
         case .portuguese: return "Remover \(name)"
         case .russian: return "Удалить \(name)"
+        case .polish: return "Usuń \(name)"
         }
     }
 
@@ -578,6 +609,7 @@ struct L10n {
         case .italian: return "Installa \(name)"
         case .portuguese: return "Instalar \(name)"
         case .russian: return "Установить \(name)"
+        case .polish: return "Zainstaluj \(name)"
         }
     }
 
@@ -593,6 +625,7 @@ struct L10n {
         case .italian: return "Esplora"
         case .portuguese: return "Explorar"
         case .russian: return "Обзор"
+        case .polish: return "Odkrywaj"
         }
     }
     
@@ -608,6 +641,7 @@ struct L10n {
         case .italian: return "Cartella pacchetti audio"
         case .portuguese: return "Pasta dos pacotes de som"
         case .russian: return "Каталог звуковых наборов"
+        case .polish: return "Folder pakietów dźwiękowych"
         }
     }
     
@@ -623,6 +657,7 @@ struct L10n {
         case .italian: return "Guida alla creazione di pacchetti audio"
         case .portuguese: return "Guia de criação de pacotes de som"
         case .russian: return "Руководство по созданию звуковых наборов"
+        case .polish: return "Instrukcja tworzenia pakietów dźwiękowych"
         }
     }
     
@@ -638,6 +673,7 @@ struct L10n {
         case .italian: return "Apri"
         case .portuguese: return "Abrir"
         case .russian: return "Открыть"
+        case .polish: return "Otwórz"
         }
     }
     
@@ -653,6 +689,7 @@ struct L10n {
         case .italian: return "Prestazioni"
         case .portuguese: return "Desempenho"
         case .russian: return "Производительность"
+        case .polish: return "Wydajność"
         }
     }
     
@@ -668,6 +705,7 @@ struct L10n {
         case .italian: return "Latenza audio"
         case .portuguese: return "Latência de áudio"
         case .russian: return "Задержка звука"
+        case .polish: return "Opóźnienie dźwięku"
         }
     }
     
@@ -683,6 +721,7 @@ struct L10n {
         case .italian: return "- Ultra Bassa: molto reattiva, altissimo utilizzo CPU\n- Bassa: molto reattiva, alto utilizzo CPU\n- Normale: prestazioni bilanciate (consigliato)\n- Alta: minor utilizzo CPU, leggero ritardo\n- Molto Alta: minimo utilizzo CPU, ritardo notevole"
         case .portuguese: return "- Ultra baixa: máxima resposta, maior uso de CPU\n- Baixa: bem responsiva, alto uso de CPU\n- Normal: desempenho equilibrado (recomendado)\n- Alta: menor uso de CPU, leve atraso\n- Muito alta: mínimo uso de CPU, atraso perceptível"
         case .russian: return "— Ультранизкая: максимальная отзывчивость, максимальная нагрузка на ЦП\n— Низкая: очень высокая отзывчивость, высокая нагрузка на ЦП\n— Обычная: сбалансированная производительность (рекомендуется)\n— Высокая: меньшая нагрузка на ЦП, небольшая задержка\n— Очень высокая: минимальная нагрузка на ЦП, заметная задержка"
+        case .polish: return "- Minimalne: najwyższa responsywność, najwyższe użycie procesora\n- Niskie: bardzo responsywny, wysokie użycie procesora\n- Normalne: zrównoważona wydajność (zalecana)\n- Wysokie: niższe użycie procesora, niewielkie opóźnienie\n- Bardzo wysokie: najniższe użycie procesora, zauważalne opóźnienie"
         }
     }
     
@@ -698,6 +737,7 @@ struct L10n {
         case .italian: return "Ultra Bassa"
         case .portuguese: return "Ultra baixa"
         case .russian: return "Ультранизкая"
+        case .polish: return "Minimalne"
         }
     }
     
@@ -713,6 +753,7 @@ struct L10n {
         case .italian: return "Bassa"
         case .portuguese: return "Baixa"
         case .russian: return "Низкая"
+        case .polish: return "Niskie"
         }
     }
     
@@ -728,6 +769,7 @@ struct L10n {
         case .italian: return "Normale"
         case .portuguese: return "Normal"
         case .russian: return "Обычная"
+        case .polish: return "Normalne"
         }
     }
     
@@ -743,6 +785,7 @@ struct L10n {
         case .italian: return "Alta"
         case .portuguese: return "Alta"
         case .russian: return "Высокая"
+        case .polish: return "Wysokie"
         }
     }
     
@@ -758,6 +801,7 @@ struct L10n {
         case .italian: return "Molto Alta"
         case .portuguese: return "Muito alta"
         case .russian: return "Очень высокая"
+        case .polish: return "Bardzo wysokie"
         }
     }
     
@@ -773,6 +817,7 @@ struct L10n {
         case .italian: return "Riduci CPU quando inattivo"
         case .portuguese: return "Reduzir o uso da CPU em inatividade"
         case .russian: return "Снижать нагрузку на ЦП при бездействии"
+        case .polish: return "Obniżaj obciążenie procesora podczas bezczynności"
         }
     }
     
@@ -788,6 +833,7 @@ struct L10n {
         case .italian: return "Ferma il motore audio in caso di inattività per ridurre l'uso della CPU.\nIl primo suono dopo l'inattività potrebbe avere un lieve ritardo.\nImposta su 'Mai' per mantenere il motore sempre attivo."
         case .portuguese: return "Interrompe o motor de áudio após inatividade para reduzir o uso da CPU.\nO primeiro som depois da pausa pode ter um pequeno atraso.\nDefina como \u{2018}Nunca\u{2019} para manter o motor sempre ativo."
         case .russian: return "Останавливает аудиодвижок при бездействии для снижения нагрузки на ЦП.\nПервый звук после бездействия может воспроизводиться с небольшой задержкой.\nВыберите «Никогда», чтобы аудиодвижок работал постоянно."
+        case .polish: return "Zatrzymuje silnik audio po okresie bezczynności, aby zmniejszyć obciążenie procesora.\nPierwszy dźwięk po okresie bezczynności może mieć niewielkie opóźnienie.\nUstaw na „Nigdy”, aby silnik zawsze działał."
         }
     }
     
@@ -803,6 +849,7 @@ struct L10n {
         case .italian: return "5 secondi"
         case .portuguese: return "5 segundos"
         case .russian: return "5 секунд"
+        case .polish: return "5 sekund"
         }
     }
     
@@ -818,6 +865,7 @@ struct L10n {
         case .italian: return "10 secondi"
         case .portuguese: return "10 segundos"
         case .russian: return "10 секунд"
+        case .polish: return "10 sekund"
         }
     }
     
@@ -833,6 +881,7 @@ struct L10n {
         case .italian: return "30 secondi"
         case .portuguese: return "30 segundos"
         case .russian: return "30 секунд"
+        case .polish: return "30 sekund"
         }
     }
     
@@ -848,6 +897,7 @@ struct L10n {
         case .italian: return "1 minuto"
         case .portuguese: return "1 minuto"
         case .russian: return "1 минута"
+        case .polish: return "1 minuta"
         }
     }
     
@@ -863,6 +913,7 @@ struct L10n {
         case .italian: return "5 minuti"
         case .portuguese: return "5 minutos"
         case .russian: return "5 минут"
+        case .polish: return "5 minut"
         }
     }
     
@@ -878,6 +929,7 @@ struct L10n {
         case .italian: return "Mai"
         case .portuguese: return "Nunca"
         case .russian: return "Никогда"
+        case .polish: return "Nigdy"
         }
     }
     
@@ -893,6 +945,7 @@ struct L10n {
         case .italian: return "Dispositivo Sconosciuto (Disconnesso)"
         case .portuguese: return "Dispositivo desconhecido (desconectado)"
         case .russian: return "Неизвестное устройство (отключено)"
+        case .polish: return "Nieznane urządzenie (Rozłączone)"
         }
     }
     
@@ -908,6 +961,7 @@ struct L10n {
         case .italian: return "Tastiera"
         case .portuguese: return "Teclado"
         case .russian: return "Клавиатура"
+        case .polish: return "Klawiatura"
         }
     }
     
@@ -923,6 +977,7 @@ struct L10n {
         case .italian: return "Mouse"
         case .portuguese: return "Mouse"
         case .russian: return "Мышь"
+        case .polish: return "Mysz"
         }
     }
     
@@ -938,6 +993,7 @@ struct L10n {
         case .italian: return "Riproduci suono per i clic del mouse"
         case .portuguese: return "Reproduzir som para cliques do mouse"
         case .russian: return "Воспроизводить звук при щелчках мыши"
+        case .polish: return "Odtwarzaj dźwięk kliknięcia przycisku myszy"
         }
     }
     
@@ -953,6 +1009,7 @@ struct L10n {
         case .italian: return "Attenua i picchi di volume"
         case .portuguese: return "Suavizar picos de volume"
         case .russian: return "Смягчать пики громкости"
+        case .polish: return "Łagodź głośne szczyty"
         }
     }
 
@@ -968,6 +1025,7 @@ struct L10n {
         case .italian: return "Riduce la distorsione quando i suoni si sovrappongono. Può cambiare il timbro dei suoni più forti"
         case .portuguese: return "Reduz a distorção quando os sons se sobrepõem. Pode alterar o timbre dos sons mais altos"
         case .russian: return "Уменьшает искажения при наложении звуков. Может менять тембр громких звуков"
+        case .polish: return "Ogranicza przesterowanie, gdy dźwięki się nakładają. Może zmienić barwę głośniejszych dźwięków"
         }
     }
 
@@ -983,6 +1041,7 @@ struct L10n {
         case .italian: return "Audio spaziale"
         case .portuguese: return "Áudio espacial"
         case .russian: return "Пространственное аудио"
+        case .polish: return "Dźwięk przestrzenny"
         }
     }
     
@@ -998,6 +1057,7 @@ struct L10n {
         case .italian: return "Posiziona i suoni in base al tasto e alla posizione del cursore. Ideale con le cuffie"
         case .portuguese: return "Posiciona os sons pela tecla e pela posição do cursor. Melhor com fones de ouvido"
         case .russian: return "Расположение звуков соответствует положению клавиш и курсора. Лучше использовать наушники"
+        case .polish: return "Umiejscawia dźwięki według położenia klawisza i kursora. Najlepiej brzmi na słuchawkach"
         }
     }
     
@@ -1013,6 +1073,7 @@ struct L10n {
         case .italian: return "Ampiezza spaziale"
         case .portuguese: return "Largura espacial"
         case .russian: return "Ширина звуковой сцены"
+        case .polish: return "Szerokość przestrzenna"
         }
     }
     
@@ -1028,6 +1089,7 @@ struct L10n {
         case .italian: return "Quanto si estendono i suoni a sinistra e a destra"
         case .portuguese: return "O quanto os sons se espalham para a esquerda e a direita"
         case .russian: return "Насколько далеко звуки распространяются влево и вправо"
+        case .polish: return "Jak szeroko dźwięki rozchodzą się w lewo i w prawo"
         }
     }
     
@@ -1043,6 +1105,7 @@ struct L10n {
         case .italian: return "Attiva automaticamente con le cuffie"
         case .portuguese: return "Ativar automaticamente com fones de ouvido"
         case .russian: return "Включать при подключении наушников"
+        case .polish: return "Automatycznie aktywuj na słuchawkach"
         }
     }
     
@@ -1058,6 +1121,7 @@ struct L10n {
         case .italian: return "Attiva Thock automaticamente quando si connettono delle cuffie"
         case .portuguese: return "Ativa o Thock automaticamente quando você conecta os fones"
         case .russian: return "Автоматически включать Thock при подключении наушников"
+        case .polish: return "Automatycznie aktywuje Thock kiedy słuchawki są podłączone"
         }
     }
     
@@ -1074,6 +1138,7 @@ struct L10n {
         case .italian: return "Globale"
         case .portuguese: return "Global"
         case .russian: return "Глобальные"
+        case .polish: return "Globalne"
         }
     }
     
@@ -1089,6 +1154,7 @@ struct L10n {
         case .italian: return "Attiva/Disattiva Thock"
         case .portuguese: return "Alternar Thock"
         case .russian: return "Включить или выключить Thock"
+        case .polish: return "Aktywuj / dezaktywuj Thock"
         }
     }
     
@@ -1104,6 +1170,7 @@ struct L10n {
         case .italian: return "Abilita o disabilita rapidamente Thock da ovunque"
         case .portuguese: return "Ativar ou desativar o Thock rapidamente de qualquer lugar"
         case .russian: return "Быстро включать или выключать Thock из любого места"
+        case .polish: return "Szybko aktywuj lub dezaktywuj Thock"
         }
     }
     
@@ -1120,6 +1187,7 @@ struct L10n {
         case .italian: return "Variazione di tonalità"
         case .portuguese: return "Variação de tonalidade"
         case .russian: return "Изменение высоты тона"
+        case .polish: return "Intonacja"
         }
     }
     
@@ -1135,6 +1203,7 @@ struct L10n {
         case .italian: return "Ad ogni battitura si scorda leggermente - ± del valore scelto. Rende il tutto più umano. O spettrale."
         case .portuguese: return "Cada tecla sai um pouquinho do tom — ± o valor que você escolher. Mais humano. Ou assombrado."
         case .russian: return "При каждом нажатии клавиши высота тона немного меняется в пределах ± выбранного значения. Звучит естественнее. Или загадочнее."
+        case .polish: return "Każde naciśnięcie klawisza trochę się rozstraja – ± wybrana wartość. Utrzymuje ludzki charakter. Albo nawiedzony."
         }
     }
     
@@ -1150,6 +1219,7 @@ struct L10n {
         case .italian: return "Esci"
         case .portuguese: return "Sair"
         case .russian: return "Выйти"
+        case .polish: return "Zamknij"
         }
     }
     
@@ -1165,6 +1235,7 @@ struct L10n {
         case .italian: return "Versione"
         case .portuguese: return "Versão"
         case .russian: return "Версия"
+        case .polish: return "Wersja"
         }
     }
     
@@ -1180,6 +1251,7 @@ struct L10n {
         case .italian: return "Opzioni rapide..."
         case .portuguese: return "Opções rápidas..."
         case .russian: return "Быстрые настройки…"
+        case .polish: return "Szybkie ustawienia..."
         }
     }
     
@@ -1195,6 +1267,7 @@ struct L10n {
         case .italian: return "Impostazioni..."
         case .portuguese: return "Configurações..."
         case .russian: return "Настройки…"
+        case .polish: return "Ustawienia..."
         }
     }
     
@@ -1210,6 +1283,7 @@ struct L10n {
         case .italian: return "Riguardo questa versione"
         case .portuguese: return "Sobre esta versão"
         case .russian: return "Об этой версии"
+        case .polish: return "Informacje o tym wydaniu"
         }
     }
     
@@ -1225,6 +1299,7 @@ struct L10n {
         case .italian: return "Nuova Versione Disponibile!"
         case .portuguese: return "Nova versão disponível!"
         case .russian: return "Доступна новая версия!"
+        case .polish: return "Nowa wersja jest dostępna!"
         }
     }
     
@@ -1240,6 +1315,7 @@ struct L10n {
         case .italian: return "↺ Aggiorna Ora"
         case .portuguese: return "↺ Atualizar agora"
         case .russian: return "↺ Обновить сейчас"
+        case .polish: return "↺ Aktualizuj teraz"
         }
     }
     
@@ -1255,6 +1331,7 @@ struct L10n {
         case .italian: return "Verifica aggiornamenti..."
         case .portuguese: return "Procurar atualizações..."
         case .russian: return "Проверить обновления…"
+        case .polish: return "Sprawdź aktualizacje..."
         }
     }
     
@@ -1272,6 +1349,7 @@ struct L10n {
         case .italian: return "Utilità"
         case .portuguese: return "Utilitários"
         case .russian: return "Утилиты"
+        case .polish: return "Narzędzia"
         }
     }
     
@@ -1287,6 +1365,7 @@ struct L10n {
         case .italian: return "Pulizia tastiera"
         case .portuguese: return "Limpeza do teclado"
         case .russian: return "Чистка клавиатуры"
+        case .polish: return "Czyszczenie klawiatury"
         }
     }
     
@@ -1302,6 +1381,7 @@ struct L10n {
         case .italian: return "Blocca input da tastiera"
         case .portuguese: return "Bloquear entrada do teclado"
         case .russian: return "Заблокировать ввод с клавиатуры"
+        case .polish: return "Zablokuj klawiaturę"
         }
     }
     
@@ -1317,6 +1397,7 @@ struct L10n {
         case .italian: return "Blocca tutti gli input della tastiera per pulire i tasti senza attivare azioni"
         case .portuguese: return "Bloqueia toda entrada do teclado para você limpar as teclas sem disparar nenhuma ação"
         case .russian: return "Блокирует ввод с клавиатуры, чтобы можно было почистить клавиши без случайного выполнения команд"
+        case .polish: return "Blokuje działanie klawiatury, dzięki czemu możesz wyczyścić klawisze bez przypadkowego uruchamiania żadnych funkcji"
         }
     }
     
@@ -1332,6 +1413,7 @@ struct L10n {
         case .italian: return "Accesso Accessibilità richiesto"
         case .portuguese: return "Acesso de Acessibilidade necessário"
         case .russian: return "Требуется универсальный доступ"
+        case .polish: return "Wymagane uprawnienie Dostępność"
         }
     }
 
@@ -1347,6 +1429,7 @@ struct L10n {
         case .italian: return "Bloccare la tastiera richiede l'accesso Accessibilità. I suoni dei tasti richiedono solo il monitoraggio dell'input e funzionano anche senza."
         case .portuguese: return "Bloquear o teclado exige acesso de Acessibilidade. Os sons das teclas só precisam do Monitoramento de Entrada e continuam funcionando sem ele."
         case .russian: return "Для блокировки клавиатуры нужен универсальный доступ. Звукам клавиш достаточно мониторинга ввода, и без него они продолжают работать."
+        case .polish: return "Blokowanie klawiatury wymaga uprawnienia Dostępność. Dźwięki klawiszy potrzebują tylko uprawnienia Monitorowanie wprowadzania i działają bez niego."
         }
     }
 
@@ -1362,6 +1445,7 @@ struct L10n {
         case .italian: return "Diagnostica"
         case .portuguese: return "Diagnóstico"
         case .russian: return "Диагностика"
+        case .polish: return "Diagnostyka"
         }
     }
 
@@ -1377,6 +1461,7 @@ struct L10n {
         case .italian: return "Esporta diagnostica"
         case .portuguese: return "Exportar diagnóstico"
         case .russian: return "Экспорт диагностики"
+        case .polish: return "Eksportuj diagnostykę"
         }
     }
 
@@ -1392,6 +1477,7 @@ struct L10n {
         case .italian: return "Crea un report di testo su permessi, uscita audio, impostazioni e log recenti dell'app da allegare a una segnalazione di bug. Non contiene battiture né dati personali."
         case .portuguese: return "Cria um relatório de texto sobre permissões, saída de áudio, ajustes e registros recentes do app para anexar a um relato de bug. Não contém teclas digitadas nem dados pessoais."
         case .russian: return "Создаёт текстовый отчёт о разрешениях, аудиовыходе, настройках и последних журналах приложения, который можно приложить к сообщению об ошибке. Он не содержит нажатий клавиш и личных данных."
+        case .polish: return "Tworzy raport tekstowy o uprawnieniach, wyjściu audio, ustawieniach i ostatnich logach aplikacji, który możesz dołączyć do zgłoszenia błędu. Nie zawiera naciśnięć klawiszy ani danych osobowych."
         }
     }
 
@@ -1407,6 +1493,7 @@ struct L10n {
         case .italian: return "Salva…"
         case .portuguese: return "Salvar…"
         case .russian: return "Сохранить…"
+        case .polish: return "Zapisz…"
         }
     }
 
@@ -1422,6 +1509,7 @@ struct L10n {
         case .italian: return "Copia"
         case .portuguese: return "Copiar"
         case .russian: return "Копировать"
+        case .polish: return "Kopiuj"
         }
     }
 
@@ -1437,6 +1525,7 @@ struct L10n {
         case .italian: return "Report salvato in ~/Library/Logs/Thock e mostrato nel Finder."
         case .portuguese: return "Relatório salvo em ~/Library/Logs/Thock e mostrado no Finder."
         case .russian: return "Отчёт сохранён в ~/Library/Logs/Thock и показан в Finder."
+        case .polish: return "Raport zapisano w ~/Library/Logs/Thock i pokazano w Finderze."
         }
     }
 
@@ -1452,6 +1541,7 @@ struct L10n {
         case .italian: return "Report copiato negli appunti."
         case .portuguese: return "Relatório copiado para a área de transferência."
         case .russian: return "Отчёт скопирован в буфер обмена."
+        case .polish: return "Raport skopiowano do schowka."
         }
     }
 
@@ -1467,6 +1557,7 @@ struct L10n {
         case .italian: return "Impossibile creare il report. Prova invece con Copia."
         case .portuguese: return "Não foi possível criar o relatório. Tente Copiar."
         case .russian: return "Не удалось создать отчёт. Попробуйте «Копировать»."
+        case .polish: return "Nie udało się utworzyć raportu. Spróbuj opcji Kopiuj."
         }
     }
 
@@ -1482,6 +1573,7 @@ struct L10n {
         case .italian: return "Attiva modalità pulizia"
         case .portuguese: return "Alternar modo de limpeza"
         case .russian: return "Переключить режим чистки"
+        case .polish: return "Zablokuj / odblokuj klawiaturę"
         }
     }
     
@@ -1497,6 +1589,7 @@ struct L10n {
         case .italian: return "Scorciatoia da tastiera per attivare o disattivare la modalità pulizia"
         case .portuguese: return "Atalho para ativar ou desativar o modo de limpeza do teclado"
         case .russian: return "Сочетание клавиш для включения или выключения режима чистки клавиатуры"
+        case .polish: return "Skrót klawiszowy służący do przełączania trybu czyszczenia klawiatury i czasowego zablokowania działania klawiatury"
         }
     }
     
@@ -1512,6 +1605,7 @@ struct L10n {
         case .italian: return "Pacchetto suoni tastiera successivo"
         case .portuguese: return "Próximo pacote de sons do teclado"
         case .russian: return "Следующий звуковой пакет клавиатуры"
+        case .polish: return "Następny pakiet dźwięków klawiatury"
         }
     }
 
@@ -1527,6 +1621,7 @@ struct L10n {
         case .italian: return "Passa al pacchetto suoni tastiera successivo nell'elenco del menu"
         case .portuguese: return "Mudar para o próximo pacote de sons do teclado na lista do menu"
         case .russian: return "Переключиться на следующий звуковой пакет клавиатуры в списке меню"
+        case .polish: return "Przełącz na następny pakiet dźwięków klawiatury z listy w menu"
         }
     }
 
@@ -1542,6 +1637,7 @@ struct L10n {
         case .italian: return "Pacchetto suoni tastiera precedente"
         case .portuguese: return "Pacote de sons do teclado anterior"
         case .russian: return "Предыдущий звуковой пакет клавиатуры"
+        case .polish: return "Poprzedni pakiet dźwięków klawiatury"
         }
     }
 
@@ -1557,6 +1653,7 @@ struct L10n {
         case .italian: return "Passa al pacchetto suoni tastiera precedente nell'elenco del menu"
         case .portuguese: return "Mudar para o pacote de sons do teclado anterior na lista do menu"
         case .russian: return "Переключиться на предыдущий звуковой пакет клавиатуры в списке меню"
+        case .polish: return "Przełącz na poprzedni pakiet dźwięków klawiatury z listy w menu"
         }
     }
 
@@ -1572,6 +1669,7 @@ struct L10n {
         case .italian: return "Concedi accesso"
         case .portuguese: return "Conceder acesso"
         case .russian: return "Предоставить доступ"
+        case .polish: return "Zezwól na dostęp"
         }
     }
     
@@ -1587,6 +1685,7 @@ struct L10n {
         case .italian: return "⚠️ Permessi mancanti"
         case .portuguese: return "⚠️ Permissões ausentes"
         case .russian: return "⚠️ Отсутствуют разрешения"
+        case .polish: return "⚠️ Brakujące uprawnienia"
         }
     }
     
@@ -1602,6 +1701,7 @@ struct L10n {
         case .italian: return "Apri docs"
         case .portuguese: return "Abrir documentação"
         case .russian: return "Открыть документацию"
+        case .polish: return "Otwórz dokumentację"
         }
     }
 
@@ -1619,6 +1719,7 @@ struct L10n {
         case .italian: return "Overlay tastiera"
         case .portuguese: return "Teclado flutuante"
         case .russian: return "Экранная клавиатура"
+        case .polish: return "Nakładka klawiatury"
         }
     }
 
@@ -1634,6 +1735,7 @@ struct L10n {
         case .italian: return "Overlay tastiera…"
         case .portuguese: return "Teclado flutuante…"
         case .russian: return "Экранная клавиатура…"
+        case .polish: return "Nakładka klawiatury…"
         }
     }
 
@@ -1649,6 +1751,7 @@ struct L10n {
         case .italian: return "Attiva overlay tasti"
         case .portuguese: return "Ativar sobreposição de teclas"
         case .russian: return "Включить отображение клавиш"
+        case .polish: return "Włącz nakładkę klawiatury"
         }
     }
 
@@ -1664,6 +1767,7 @@ struct L10n {
         case .italian: return "Mostra i tasti che premi"
         case .portuguese: return "Mostra as teclas que você pressiona"
         case .russian: return "Показывает нажимаемые клавиши"
+        case .polish: return "Pokazuje naciskane klawisze"
         }
     }
 
@@ -1679,6 +1783,7 @@ struct L10n {
         case .italian: return "Clic attraverso"
         case .portuguese: return "Clique através"
         case .russian: return "Прозрачность для кликов"
+        case .polish: return "Przepuszczanie kliknięć"
         }
     }
 
@@ -1694,6 +1799,7 @@ struct L10n {
         case .italian: return "Il mouse ignora la tastiera; mostra la barra di controllo (assegna una scorciatoia in Impostazioni) per trascinarla"
         case .portuguese: return "O mouse ignora o teclado; mostre a barra de controle (atribua um atalho em Ajustes) para arrastá-lo"
         case .russian: return "Мышь игнорирует клавиатуру; откройте панель управления (назначьте сочетание в Настройках) для перетаскивания"
+        case .polish: return "Mysz ignoruje klawiaturę; aby ją przeciągnąć, pokaż pasek sterowania (przypisz skrót w Ustawieniach)"
         }
     }
 
@@ -1709,6 +1815,7 @@ struct L10n {
         case .italian: return "Tema chiaro"
         case .portuguese: return "Tema claro"
         case .russian: return "Светлая тема"
+        case .polish: return "Jasny motyw"
         }
     }
 
@@ -1724,6 +1831,7 @@ struct L10n {
         case .italian: return "Stile tastiera bianca"
         case .portuguese: return "Estilo de teclado branco"
         case .russian: return "Белый стиль клавиатуры"
+        case .polish: return "Biały styl klawiatury"
         }
     }
 
@@ -1739,6 +1847,7 @@ struct L10n {
         case .italian: return "Scala"
         case .portuguese: return "Escala"
         case .russian: return "Масштаб"
+        case .polish: return "Skala"
         }
     }
 
@@ -1754,6 +1863,7 @@ struct L10n {
         case .italian: return "Opacità"
         case .portuguese: return "Opacidade"
         case .russian: return "Непрозрачность"
+        case .polish: return "Krycie"
         }
     }
 
@@ -1769,6 +1879,7 @@ struct L10n {
         case .italian: return "Posizione"
         case .portuguese: return "Posição"
         case .russian: return "Положение"
+        case .polish: return "Położenie"
         }
     }
 
@@ -1784,6 +1895,7 @@ struct L10n {
         case .italian: return "Tieni premuta la tastiera per trascinarla, o usa la scorciatoia della barra di controllo"
         case .portuguese: return "Pressione e segure o teclado para arrastá-lo, ou use o atalho da barra de controle"
         case .russian: return "Удерживайте клавиатуру для перетаскивания или используйте сочетание панели управления"
+        case .polish: return "Przytrzymaj klawiaturę, aby ją przeciągnąć, lub użyj skrótu paska sterowania"
         }
     }
 
@@ -1799,6 +1911,7 @@ struct L10n {
         case .italian: return "Ripristina posizione"
         case .portuguese: return "Redefinir posição"
         case .russian: return "Сбросить положение"
+        case .polish: return "Przywróć położenie"
         }
     }
 
@@ -1814,6 +1927,7 @@ struct L10n {
         case .italian: return "Ingrandisci"
         case .portuguese: return "Ampliar"
         case .russian: return "Увеличить"
+        case .polish: return "Powiększ"
         }
     }
 
@@ -1829,6 +1943,7 @@ struct L10n {
         case .italian: return "Riduci"
         case .portuguese: return "Reduzir"
         case .russian: return "Уменьшить"
+        case .polish: return "Pomniejsz"
         }
     }
 
@@ -1844,6 +1959,7 @@ struct L10n {
         case .italian: return "Aumenta opacità"
         case .portuguese: return "Aumentar opacidade"
         case .russian: return "Увеличить непрозрачность"
+        case .polish: return "Zwiększ krycie"
         }
     }
 
@@ -1859,6 +1975,7 @@ struct L10n {
         case .italian: return "Riduci opacità"
         case .portuguese: return "Reduzir opacidade"
         case .russian: return "Уменьшить непрозрачность"
+        case .polish: return "Zmniejsz krycie"
         }
     }
 
@@ -1874,6 +1991,7 @@ struct L10n {
         case .italian: return "Fine"
         case .portuguese: return "Concluído"
         case .russian: return "Готово"
+        case .polish: return "Gotowe"
         }
     }
 
@@ -1889,6 +2007,7 @@ struct L10n {
         case .italian: return "Cambia tema chiaro/scuro"
         case .portuguese: return "Alternar tema claro/escuro"
         case .russian: return "Переключить светлую/тёмную тему"
+        case .polish: return "Przełącz motyw jasny/ciemny"
         }
     }
 
@@ -1904,6 +2023,7 @@ struct L10n {
         case .italian: return "Clic attraverso attivo (clic per disattivare)"
         case .portuguese: return "Clique através ativado (clique para desativar)"
         case .russian: return "Клики сквозь: вкл (нажмите, чтобы выкл)"
+        case .polish: return "Przepuszczanie kliknięć włączone (kliknij, aby wyłączyć)"
         }
     }
 
@@ -1919,6 +2039,7 @@ struct L10n {
         case .italian: return "Clic attraverso disattivato (clic per attivare)"
         case .portuguese: return "Clique através desativado (clique para ativar)"
         case .russian: return "Клики сквозь: выкл (нажмите, чтобы вкл)"
+        case .polish: return "Przepuszczanie kliknięć wyłączone (kliknij, aby włączyć)"
         }
     }
 
@@ -1934,6 +2055,7 @@ struct L10n {
         case .italian: return "Mostra/nascondi la tastiera fluttuante (predefinito ⌃⌥K)"
         case .portuguese: return "Mostrar/ocultar o teclado flutuante (padrão ⌃⌥K)"
         case .russian: return "Показать/скрыть экранную клавиатуру (по умолчанию ⌃⌥K)"
+        case .polish: return "Pokaż/ukryj pływającą klawiaturę (domyślnie ⌃⌥K)"
         }
     }
 
@@ -1949,6 +2071,7 @@ struct L10n {
         case .italian: return "Barra di controllo tastiera"
         case .portuguese: return "Barra de controle do teclado"
         case .russian: return "Панель управления клавиатурой"
+        case .polish: return "Pasek sterowania klawiatury"
         }
     }
 
@@ -1964,6 +2087,7 @@ struct L10n {
         case .italian: return "Mostra/nascondi la barra di controllo (predefinito ⌃⌥L)"
         case .portuguese: return "Mostrar/ocultar a barra de controle (padrão ⌃⌥L)"
         case .russian: return "Показать/скрыть панель управления (по умолчанию ⌃⌥L)"
+        case .polish: return "Przywołaj/ukryj pasek sterowania (domyślnie ⌃⌥L)"
         }
     }
 
@@ -1979,6 +2103,7 @@ struct L10n {
         case .italian: return "Modalità di visualizzazione"
         case .portuguese: return "Modo de exibição"
         case .russian: return "Режим отображения"
+        case .polish: return "Tryb wyświetlania"
         }
     }
 
@@ -1994,6 +2119,7 @@ struct L10n {
         case .italian: return "Mostra brevemente i tasti premuti al centro dello schermo invece della tastiera completa"
         case .portuguese: return "Mostra brevemente as teclas pressionadas no centro da tela em vez do teclado completo"
         case .russian: return "Кратко показывает нажатые клавиши в центре экрана вместо полной клавиатуры"
+        case .polish: return "Pokazuj naciśnięte klawisze przez chwilę na środku ekranu zamiast całej klawiatury"
         }
     }
 
@@ -2009,6 +2135,7 @@ struct L10n {
         case .italian: return "Tastiera completa"
         case .portuguese: return "Teclado completo"
         case .russian: return "Полная клавиатура"
+        case .polish: return "Cała klawiatura"
         }
     }
 
@@ -2024,6 +2151,7 @@ struct L10n {
         case .italian: return "HUD tasti"
         case .portuguese: return "HUD de teclas"
         case .russian: return "HUD клавиш"
+        case .polish: return "HUD klawiszy"
         }
     }
 
@@ -2039,6 +2167,7 @@ struct L10n {
         case .italian: return "Posizione HUD"
         case .portuguese: return "Posição do HUD"
         case .russian: return "Положение HUD"
+        case .polish: return "Położenie HUD"
         }
     }
 
@@ -2054,6 +2183,7 @@ struct L10n {
         case .italian: return "Dove appaiono i tasti premuti sullo schermo"
         case .portuguese: return "Onde as teclas pressionadas aparecem na tela"
         case .russian: return "Где на экране отображаются нажатые клавиши"
+        case .polish: return "Miejsce na ekranie, w którym pojawiają się naciśnięte klawisze"
         }
     }
 
@@ -2070,6 +2200,7 @@ struct L10n {
         case .italian: return "Benvenuto in Thock"
         case .portuguese: return "Bem-vindo ao Thock"
         case .russian: return "Добро пожаловать в Thock"
+        case .polish: return "Witaj w Thock"
         }
     }
 
@@ -2085,6 +2216,7 @@ struct L10n {
         case .italian: return "Ogni tasto che premi suona come un vero switch."
         case .portuguese: return "Cada tecla que você pressiona toca o som de um switch real."
         case .russian: return "Каждая нажатая клавиша звучит как настоящий свитч."
+        case .polish: return "Każdy naciśnięty klawisz odtwarza dźwięk prawdziwego przełącznika."
         }
     }
 
@@ -2100,6 +2232,7 @@ struct L10n {
         case .italian: return "Inizia a digitare…"
         case .portuguese: return "Comece a digitar…"
         case .russian: return "Начните печатать…"
+        case .polish: return "Zacznij pisać…"
         }
     }
 
@@ -2115,6 +2248,7 @@ struct L10n {
         case .italian: return "Battiture"
         case .portuguese: return "Teclas pressionadas"
         case .russian: return "Нажатия клавиш"
+        case .polish: return "Naciśnięcia klawiszy"
         }
     }
 
@@ -2130,6 +2264,7 @@ struct L10n {
         case .italian: return "Download del tuo primo suono…"
         case .portuguese: return "Baixando seu primeiro som…"
         case .russian: return "Загрузка первого звука…"
+        case .polish: return "Pobieranie pierwszego dźwięku…"
         }
     }
 
@@ -2145,6 +2280,7 @@ struct L10n {
         case .italian: return "Impossibile scaricare i suoni al momento."
         case .portuguese: return "Não é possível baixar sons agora."
         case .russian: return "Сейчас не удаётся загрузить звуки."
+        case .polish: return "Nie można teraz pobrać dźwięków."
         }
     }
 
@@ -2160,6 +2296,7 @@ struct L10n {
         case .italian: return "Riprova"
         case .portuguese: return "Tentar novamente"
         case .russian: return "Повторить"
+        case .polish: return "Spróbuj ponownie"
         }
     }
 
@@ -2175,6 +2312,7 @@ struct L10n {
         case .italian: return "Scegli un suono"
         case .portuguese: return "Escolha um som"
         case .russian: return "Выберите звук"
+        case .polish: return "Wybierz dźwięk"
         }
     }
 
@@ -2190,6 +2328,7 @@ struct L10n {
         case .italian: return "Naviga con ↑ e ↓. Fai clic per scaricare."
         case .portuguese: return "Navegue com ↑ e ↓. Clique para baixar."
         case .russian: return "Перемещайтесь с помощью ↑ и ↓. Нажмите, чтобы скачать."
+        case .polish: return "Poruszaj się klawiszami ↑ i ↓. Kliknij, aby pobrać."
         }
     }
 
@@ -2205,6 +2344,7 @@ struct L10n {
         case .italian: return "Caricamento dei pacchetti audio…"
         case .portuguese: return "Carregando pacotes de som…"
         case .russian: return "Загрузка звуковых пакетов…"
+        case .polish: return "Wczytywanie pakietów dźwięków…"
         }
     }
 
@@ -2220,6 +2360,7 @@ struct L10n {
         case .italian: return "Nessun pacchetto audio disponibile al momento."
         case .portuguese: return "Nenhum pacote de som disponível agora."
         case .russian: return "Сейчас нет доступных звуковых пакетов."
+        case .polish: return "Brak dostępnych pakietów dźwięków."
         }
     }
 
@@ -2235,6 +2376,7 @@ struct L10n {
         case .italian: return "Scarica"
         case .portuguese: return "Baixar"
         case .russian: return "Скачать"
+        case .polish: return "Pobierz"
         }
     }
 
@@ -2250,6 +2392,7 @@ struct L10n {
         case .italian: return "Selezionato"
         case .portuguese: return "Selecionado"
         case .russian: return "Выбрано"
+        case .polish: return "Wybrany"
         }
     }
 
@@ -2265,6 +2408,7 @@ struct L10n {
         case .italian: return "Non scaricato"
         case .portuguese: return "Não baixado"
         case .russian: return "Не загружено"
+        case .polish: return "Nie pobrano"
         }
     }
 
@@ -2280,6 +2424,7 @@ struct L10n {
         case .italian: return "Consenti il monitoraggio dell'input"
         case .portuguese: return "Permitir Monitoramento de Entrada"
         case .russian: return "Разрешите мониторинг ввода"
+        case .polish: return "Zezwól na monitorowanie wprowadzania"
         }
     }
 
@@ -2295,6 +2440,7 @@ struct L10n {
         case .italian: return "Thock legge solo gli eventi della tastiera. Non registra, memorizza né trasmette mai le tue battiture."
         case .portuguese: return "O Thock só lê eventos de teclado. Ele nunca grava, armazena ou transmite o que você digita."
         case .russian: return "Thock считывает только события клавиш. Он никогда не записывает, не хранит и не передаёт ваши нажатия."
+        case .polish: return "Thock tylko odczytuje zdarzenia klawiszy. Nigdy nie nagrywa, nie przechowuje ani nie przesyła tego, co piszesz."
         }
     }
 
@@ -2310,6 +2456,7 @@ struct L10n {
         case .italian: return "Apri Impostazioni di Sistema"
         case .portuguese: return "Abra os Ajustes do Sistema"
         case .russian: return "Откройте Системные настройки"
+        case .polish: return "Otwórz Ustawienia systemowe"
         }
     }
 
@@ -2325,6 +2472,7 @@ struct L10n {
         case .italian: return "Privacy e sicurezza › Monitoraggio dell'input"
         case .portuguese: return "Privacidade e Segurança › Monitoramento de Entrada"
         case .russian: return "Конфиденциальность и безопасность › Мониторинг ввода"
+        case .polish: return "Prywatność i ochrona › Monitorowanie wprowadzania"
         }
     }
 
@@ -2340,6 +2488,7 @@ struct L10n {
         case .italian: return "Attiva Thock"
         case .portuguese: return "Ative o Thock"
         case .russian: return "Включите Thock"
+        case .polish: return "Włącz Thock"
         }
     }
 
@@ -2355,6 +2504,7 @@ struct L10n {
         case .italian: return "Attiva l'interruttore accanto a Thock"
         case .portuguese: return "Ative a chave ao lado do Thock"
         case .russian: return "Включите переключатель рядом с Thock"
+        case .polish: return "Przestaw przełącznik obok Thock"
         }
     }
 
@@ -2370,6 +2520,7 @@ struct L10n {
         case .italian: return "Ascoltalo ovunque"
         case .portuguese: return "Ouça em todo lugar"
         case .russian: return "Слышно везде"
+        case .polish: return "Słychać go wszędzie"
         }
     }
 
@@ -2385,6 +2536,7 @@ struct L10n {
         case .italian: return "Fatto"
         case .portuguese: return "Concluído"
         case .russian: return "Готово"
+        case .polish: return "Gotowe"
         }
     }
 
@@ -2400,6 +2552,7 @@ struct L10n {
         case .italian: return "Da fare"
         case .portuguese: return "Pendente"
         case .russian: return "Не выполнено"
+        case .polish: return "Do zrobienia"
         }
     }
 
@@ -2415,6 +2568,7 @@ struct L10n {
         case .italian: return "Tutto pronto"
         case .portuguese: return "Tudo pronto"
         case .russian: return "Всё готово"
+        case .polish: return "Wszystko gotowe"
         }
     }
 
@@ -2430,6 +2584,7 @@ struct L10n {
         case .italian: return "Thock si trova nella barra dei menu. Ecco come raggiungerlo."
         case .portuguese: return "O Thock fica na sua barra de menus. Veja como acessá-lo."
         case .russian: return "Thock находится в строке меню. Вот как им пользоваться."
+        case .polish: return "Thock działa na pasku menu. Oto jak do niego dotrzeć."
         }
     }
 
@@ -2445,6 +2600,7 @@ struct L10n {
         case .italian: return "Apri Thock"
         case .portuguese: return "Abrir o Thock"
         case .russian: return "Открыть Thock"
+        case .polish: return "Otwórz Thock"
         }
     }
 
@@ -2460,6 +2616,7 @@ struct L10n {
         case .italian: return "Clic"
         case .portuguese: return "Clique"
         case .russian: return "Щелчок"
+        case .polish: return "Kliknięcie"
         }
     }
 
@@ -2475,6 +2632,7 @@ struct L10n {
         case .italian: return "Disattiva o riattiva l'audio"
         case .portuguese: return "Silenciar ou reativar o som"
         case .russian: return "Выключить или включить звук"
+        case .polish: return "Wycisz lub przywróć dźwięk"
         }
     }
 
@@ -2490,6 +2648,7 @@ struct L10n {
         case .italian: return "Clic destro"
         case .portuguese: return "Clique com o botão direito"
         case .russian: return "Правый щелчок"
+        case .polish: return "Kliknięcie prawym przyciskiem"
         }
     }
 
@@ -2505,6 +2664,7 @@ struct L10n {
         case .italian: return "Imposta scorciatoia…"
         case .portuguese: return "Definir atalho…"
         case .russian: return "Задать сочетание…"
+        case .polish: return "Ustaw skrót…"
         }
     }
 
@@ -2520,6 +2680,7 @@ struct L10n {
         case .italian: return "Indietro"
         case .portuguese: return "Voltar"
         case .russian: return "Назад"
+        case .polish: return "Wstecz"
         }
     }
 
@@ -2535,6 +2696,7 @@ struct L10n {
         case .italian: return "Continua"
         case .portuguese: return "Continuar"
         case .russian: return "Продолжить"
+        case .polish: return "Dalej"
         }
     }
 
@@ -2550,6 +2712,7 @@ struct L10n {
         case .italian: return "Fine"
         case .portuguese: return "Concluir"
         case .russian: return "Готово"
+        case .polish: return "Gotowe"
         }
     }
 
@@ -2565,6 +2728,7 @@ struct L10n {
         case .italian: return "Salta per ora"
         case .portuguese: return "Pular por enquanto"
         case .russian: return "Пропустить"
+        case .polish: return "Pomiń na razie"
         }
     }
 
@@ -2580,6 +2744,7 @@ struct L10n {
         case .italian: return "Apri Impostazioni"
         case .portuguese: return "Abrir Ajustes"
         case .russian: return "Открыть настройки"
+        case .polish: return "Otwórz ustawienia"
         }
     }
 
@@ -2596,6 +2761,7 @@ struct L10n {
         case .italian: format = "Passo %d di %d"
         case .portuguese: format = "Etapa %d de %d"
         case .russian: format = "Шаг %d из %d"
+        case .polish: format = "Krok %d z %d"
         }
         return String(format: format, current, total)
     }

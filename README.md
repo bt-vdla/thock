@@ -99,7 +99,7 @@ Started this project to challenge the status quo. While paid alternatives exist,
     </tr>
     <tr>
       <td><b>Translation</b></td>
-      <td>Fully localized interface for English, Español, Français, 日本語, 中文, Deutsch, Italiano and Vietnamese users.</td>
+      <td>Fully localized interface for English, Español, Français, 日本語, 中文, Deutsch, Italiano, Tiếng Việt, Português, Русский and Polski users.</td>
     </tr>
   </tbody>
 </table>
@@ -167,7 +167,7 @@ With localization, Thock bridges the gap between powerful functionality and effo
 
 Select your preferred language in the general settings to enjoy a workspace tailored to your needs.
 
-> **Supported**: 🇺🇸 English, 🇪🇸 Spanish, 🇫🇷 French, 🇨🇳 Chinese, 🇯🇵 Japanese, 🇩🇪 German, 🇮🇹 Italian, 🇻🇳 Vietnamese, 🇧🇷 Portuguese, 🇷🇺 Russian.
+> **Supported**: 🇺🇸 English, 🇪🇸 Spanish, 🇫🇷 French, 🇨🇳 Chinese, 🇯🇵 Japanese, 🇩🇪 German, 🇮🇹 Italian, 🇻🇳 Vietnamese, 🇧🇷 Portuguese, 🇷🇺 Russian, 🇵🇱 Polish.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -266,6 +266,7 @@ Thanks to the folks that helped make this project a reality!
 | [iamsoum](https://github.com/iamsoum) | Clearer step-by-step sound pack conversion instructions. |
 | [cattybeo](https://github.com/cattybeo) | Vietnamese translations. |
 | [RenerPires](https://github.com/RenerPires) | Brazilian Portuguese translations. |
+| [slithergroove](https://github.com/slithergroove) | Polish translations. |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
