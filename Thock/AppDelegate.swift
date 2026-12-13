@@ -15,6 +15,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     // MARK: - App Lifecycle
     
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DiagnosticsExporter.markLaunch()
+        DiagnosticsExporter.inputTapProvider = { [weak self] in
+            self?.inputTapDiagnostics() ?? DiagnosticsReport.InputTaps(
+                waitingForPermission: false, keyboardTapExists: false, keyboardTapEnabled: false,
+                keyboardCleaningModeTap: false, keyboardTapReEnables: 0, mouseTapExists: false,
+                mouseTapEnabled: false, mouseTapReEnables: 0)
+        }
         setupMenuBar()
         initializeAudio()
 
@@ -59,6 +66,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         NSApplication.shared.terminate(nil)
     }
     
+    // MARK: - Diagnostics
+
+    /// The input taps' state for the diagnostics report. Main thread, where the taps run.
+    private func inputTapDiagnostics() -> DiagnosticsReport.InputTaps {
+        DiagnosticsReport.InputTaps(
+            waitingForPermission: isWaitingForPermission,
+            keyboardTapExists: keyboardEventTracker?.isTracking ?? false,
+            keyboardTapEnabled: keyboardEventTracker?.isTapEnabled ?? false,
+            keyboardCleaningModeTap: keyboardEventTracker?.isCleaningModeTap ?? false,
+            keyboardTapReEnables: keyboardEventTracker?.tapReEnableCount ?? 0,
+            mouseTapExists: mouseEventTracker?.isTracking ?? false,
+            mouseTapEnabled: mouseEventTracker?.isTapEnabled ?? false,
+            mouseTapReEnables: mouseEventTracker?.tapReEnableCount ?? 0
+        )
+    }
+
     // MARK: - Setup
     
     private func setupMenuBar() {

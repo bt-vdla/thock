@@ -24,7 +24,8 @@ class MouseEventTracker {
     private var runLoopSource: CFRunLoopSource?
     private var trackedRunLoop: CFRunLoop?
     private var settingsObserver: NSObjectProtocol?
-    private var tapReEnableCount = 0
+    /// Times the system disabled the tap (timeout or user input) and it was re-enabled
+    private(set) var tapReEnableCount = 0
 
     /// Invoked on main when the tap can't be created or has lost its permission
     /// (Input Monitoring missing or revoked).
@@ -32,6 +33,9 @@ class MouseEventTracker {
 
     /// Whether the event tap exists.
     var isTracking: Bool { eventMonitor != nil }
+
+    /// Whether the system currently has the tap enabled.
+    var isTapEnabled: Bool { eventMonitor.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
     
     init() {
         // Observe mouse sound setting changes to start/stop tracking dynamically

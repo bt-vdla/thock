@@ -928,6 +928,136 @@ final class SoundManager {
         return status == noErr ? transportType : nil
     }
     
+    // MARK: - Diagnostics
+
+    /// The audio output's state for the diagnostics report
+    struct OutputDiagnostics {
+        var deviceName: String?
+        var deviceUID: String?
+        var transportType: UInt32?
+        var deviceSampleRate: Float64?
+        var outputSampleRate: Float64
+        var requestedBufferFrames: UInt32
+        var effectiveBufferFrames: UInt32?
+        var bufferFrameRange: ClosedRange<UInt32>?
+        var isReady: Bool
+        var isOutputRunning: Bool
+        /// kAudioOutputUnitProperty_IsRunning as Core Audio reports it, nil without a unit
+        var unitReportsRunning: Bool?
+        var outputGeneration: UInt64
+        var initRetryCount: Int
+        var recovery: PlaybackRecoveryGuard.Snapshot
+        /// Seconds since the newest render callback, nil before the first
+        var lastCallbackAge: TimeInterval?
+        var outstandingVoices: Int
+        var keyboardSoundCount: Int
+        var keyboardSoundSampleRates: [Double]
+        var mouseSoundCount: Int
+        var spatialEnabled: Bool
+        var spatialRendererReady: Bool
+        var outputKind: OutputKind
+        var autoMutedByMusic: Bool
+        var autoMutedByMicrophone: Bool
+    }
+
+    /// Reads the output's state without changing it. Off the render thread only.
+    func outputDiagnostics() -> OutputDiagnostics {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+        collectVoiceEvents()
+
+        queueStateLock.lock()
+        let unit = outputUnit
+        let ready = isReady
+        let running = isOutputRunning
+        let generation = outputGeneration
+        let retries = initRetryCount
+        queueStateLock.unlock()
+
+        var unitRunning: Bool?
+        if let unit {
+            var value: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            if AudioUnitGetProperty(unit, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0,
+                                    &value, &size) == noErr {
+                unitRunning = value != 0
+            }
+        }
+
+        let recovery = playbackRecovery.snapshot()
+        let callbackAge = recovery.lastCallbackHostTime.map { Self.secondsSince(hostTime: $0) }
+
+        routingLock.lock()
+        let spatial = spatialEnabled
+        let rendererReady = spatialRenderer != nil
+        let kind = outputKind
+        routingLock.unlock()
+
+        let rates = Set(soundLibrary.values.compactMap(\.sampleRate)).sorted()
+        let deviceID = getPreferredOutputDeviceID()
+
+        return OutputDiagnostics(
+            deviceName: deviceID.flatMap { Self.readStringProperty(kAudioObjectPropertyName, of: $0) },
+            deviceUID: deviceID.flatMap { Self.readStringProperty(kAudioDevicePropertyDeviceUID, of: $0) },
+            transportType: deviceID.flatMap { readTransportType($0) },
+            deviceSampleRate: deviceID.flatMap { Self.readNominalSampleRate($0) },
+            outputSampleRate: sampleRate,
+            requestedBufferFrames: storedBufferSize,
+            effectiveBufferFrames: deviceID.flatMap { readBufferFrameSize($0) },
+            bufferFrameRange: deviceID.flatMap { readBufferFrameSizeRange($0) },
+            isReady: ready,
+            isOutputRunning: running,
+            unitReportsRunning: unitRunning,
+            outputGeneration: generation,
+            initRetryCount: retries,
+            recovery: recovery,
+            lastCallbackAge: callbackAge,
+            outstandingVoices: outstandingVoiceRecords,
+            keyboardSoundCount: soundLibrary.count,
+            keyboardSoundSampleRates: rates,
+            mouseSoundCount: mouseSoundLibrary.values.reduce(0) { $0 + $1.count },
+            spatialEnabled: spatial,
+            spatialRendererReady: rendererReady,
+            outputKind: kind,
+            autoMutedByMusic: SettingsEngine.shared.isAutoMuteOnMusicPlaybackEnabled() && AudioMonitor.shared.isMusicAppPlaying,
+            autoMutedByMicrophone: MicrophoneMonitor.shared.shouldMute
+        )
+    }
+
+    private static func secondsSince(hostTime: UInt64) -> TimeInterval {
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        let now = mach_absolute_time()
+        guard now > hostTime, timebase.denom != 0 else { return 0 }
+        let nanoseconds = Double(now - hostTime) * Double(timebase.numer) / Double(timebase.denom)
+        return nanoseconds / 1_000_000_000
+    }
+
+    private static func readStringProperty(_ selector: AudioObjectPropertySelector, of deviceID: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value)
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    private static func readNominalSampleRate(_ deviceID: AudioDeviceID) -> Float64? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var rate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &rate)
+        return status == noErr && rate > 0 ? rate : nil
+    }
+
     // MARK: - Output Unit Creation
     
     /// Renders on the device's IO thread, independently of the UI run loop.

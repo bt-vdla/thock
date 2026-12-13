@@ -1350,6 +1350,126 @@ struct L10n {
         }
     }
 
+    static var diagnostics: String {
+        switch lang {
+        case .english: return "Diagnostics"
+        case .spanish: return "Diagnóstico"
+        case .french: return "Diagnostic"
+        case .chinese: return "诊断"
+        case .japanese: return "診断"
+        case .german: return "Diagnose"
+        case .vietnamese: return "Chẩn đoán"
+        case .italian: return "Diagnostica"
+        case .portuguese: return "Diagnóstico"
+        case .russian: return "Диагностика"
+        }
+    }
+
+    static var exportDiagnostics: String {
+        switch lang {
+        case .english: return "Export diagnostics"
+        case .spanish: return "Exportar diagnóstico"
+        case .french: return "Exporter le diagnostic"
+        case .chinese: return "导出诊断信息"
+        case .japanese: return "診断情報を書き出す"
+        case .german: return "Diagnose exportieren"
+        case .vietnamese: return "Xuất thông tin chẩn đoán"
+        case .italian: return "Esporta diagnostica"
+        case .portuguese: return "Exportar diagnóstico"
+        case .russian: return "Экспорт диагностики"
+        }
+    }
+
+    static var exportDiagnosticsSubtitle: String {
+        switch lang {
+        case .english: return "Creates a text report about permissions, the audio output, settings and recent app logs to attach to a bug report. It contains no keystrokes or personal data."
+        case .spanish: return "Crea un informe de texto sobre permisos, la salida de audio, los ajustes y los registros recientes de la app para adjuntarlo a un reporte de error. No contiene pulsaciones de teclas ni datos personales."
+        case .french: return "Crée un rapport texte sur les autorisations, la sortie audio, les réglages et les journaux récents de l'app, à joindre à un signalement de bug. Il ne contient ni frappes ni données personnelles."
+        case .chinese: return "生成一份包含权限、音频输出、设置和应用近期日志的文本报告，可附在错误报告中。报告不包含任何按键内容或个人数据。"
+        case .japanese: return "権限、オーディオ出力、設定、アプリの最近のログをまとめたテキストレポートを作成し、不具合報告に添付できます。キー入力の内容や個人データは含まれません。"
+        case .german: return "Erstellt einen Textbericht über Berechtigungen, die Audioausgabe, Einstellungen und die letzten App-Protokolle, den du einem Fehlerbericht beilegen kannst. Er enthält keine Tastenanschläge und keine persönlichen Daten."
+        case .vietnamese: return "Tạo báo cáo văn bản về quyền, đầu ra âm thanh, cài đặt và nhật ký gần đây của ứng dụng để đính kèm vào báo cáo lỗi. Báo cáo không chứa nội dung phím gõ hay dữ liệu cá nhân."
+        case .italian: return "Crea un report di testo su permessi, uscita audio, impostazioni e log recenti dell'app da allegare a una segnalazione di bug. Non contiene battiture né dati personali."
+        case .portuguese: return "Cria um relatório de texto sobre permissões, saída de áudio, ajustes e registros recentes do app para anexar a um relato de bug. Não contém teclas digitadas nem dados pessoais."
+        case .russian: return "Создаёт текстовый отчёт о разрешениях, аудиовыходе, настройках и последних журналах приложения, который можно приложить к сообщению об ошибке. Он не содержит нажатий клавиш и личных данных."
+        }
+    }
+
+    static var diagnosticsSaveButton: String {
+        switch lang {
+        case .english: return "Save…"
+        case .spanish: return "Guardar…"
+        case .french: return "Enregistrer…"
+        case .chinese: return "保存…"
+        case .japanese: return "保存…"
+        case .german: return "Sichern …"
+        case .vietnamese: return "Lưu…"
+        case .italian: return "Salva…"
+        case .portuguese: return "Salvar…"
+        case .russian: return "Сохранить…"
+        }
+    }
+
+    static var diagnosticsCopyButton: String {
+        switch lang {
+        case .english: return "Copy"
+        case .spanish: return "Copiar"
+        case .french: return "Copier"
+        case .chinese: return "拷贝"
+        case .japanese: return "コピー"
+        case .german: return "Kopieren"
+        case .vietnamese: return "Sao chép"
+        case .italian: return "Copia"
+        case .portuguese: return "Copiar"
+        case .russian: return "Копировать"
+        }
+    }
+
+    static var diagnosticsSaved: String {
+        switch lang {
+        case .english: return "Report saved to ~/Library/Logs/Thock and shown in Finder."
+        case .spanish: return "Informe guardado en ~/Library/Logs/Thock y mostrado en el Finder."
+        case .french: return "Rapport enregistré dans ~/Library/Logs/Thock et affiché dans le Finder."
+        case .chinese: return "报告已保存到 ~/Library/Logs/Thock 并在访达中显示。"
+        case .japanese: return "レポートを ~/Library/Logs/Thock に保存し、Finder で表示しました。"
+        case .german: return "Bericht in ~/Library/Logs/Thock gesichert und im Finder angezeigt."
+        case .vietnamese: return "Đã lưu báo cáo vào ~/Library/Logs/Thock và hiển thị trong Finder."
+        case .italian: return "Report salvato in ~/Library/Logs/Thock e mostrato nel Finder."
+        case .portuguese: return "Relatório salvo em ~/Library/Logs/Thock e mostrado no Finder."
+        case .russian: return "Отчёт сохранён в ~/Library/Logs/Thock и показан в Finder."
+        }
+    }
+
+    static var diagnosticsCopied: String {
+        switch lang {
+        case .english: return "Report copied to the clipboard."
+        case .spanish: return "Informe copiado al portapapeles."
+        case .french: return "Rapport copié dans le presse-papiers."
+        case .chinese: return "报告已拷贝到剪贴板。"
+        case .japanese: return "レポートをクリップボードにコピーしました。"
+        case .german: return "Bericht in die Zwischenablage kopiert."
+        case .vietnamese: return "Đã sao chép báo cáo vào bộ nhớ tạm."
+        case .italian: return "Report copiato negli appunti."
+        case .portuguese: return "Relatório copiado para a área de transferência."
+        case .russian: return "Отчёт скопирован в буфер обмена."
+        }
+    }
+
+    static var diagnosticsFailed: String {
+        switch lang {
+        case .english: return "The report could not be created. Try Copy instead."
+        case .spanish: return "No se pudo crear el informe. Prueba con Copiar."
+        case .french: return "Le rapport n'a pas pu être créé. Essayez plutôt Copier."
+        case .chinese: return "无法创建报告。请改用“拷贝”。"
+        case .japanese: return "レポートを作成できませんでした。代わりに「コピー」をお試しください。"
+        case .german: return "Der Bericht konnte nicht erstellt werden. Versuche es stattdessen mit Kopieren."
+        case .vietnamese: return "Không thể tạo báo cáo. Hãy thử Sao chép."
+        case .italian: return "Impossibile creare il report. Prova invece con Copia."
+        case .portuguese: return "Não foi possível criar o relatório. Tente Copiar."
+        case .russian: return "Не удалось создать отчёт. Попробуйте «Копировать»."
+        }
+    }
+
     static var toggleCleaningMode: String {
         switch lang {
         case .english: return "Toggle Cleaning Mode"

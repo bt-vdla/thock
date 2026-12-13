@@ -22,6 +22,17 @@ final class PlaybackRecoveryGuard {
     private var nextID: UInt64 = 0
     private var pending: Probe?
     private var lastRecovery: TimeInterval?
+    private var recoveries: UInt64 = 0
+    /// mach_absolute_time of the newest callback counted under the lock, 0 before the first
+    private var lastCallbackHostTime: UInt64 = 0
+
+    /// What the diagnostics report shows about the render callback and recoveries
+    struct Snapshot: Equatable {
+        let callbackCount: UInt64
+        /// mach_absolute_time of the newest counted callback, nil before the first
+        let lastCallbackHostTime: UInt64?
+        let recoveryCount: UInt64
+    }
 
     init(observationInterval: TimeInterval = 1.0, cooldown: TimeInterval = 10.0) {
         self.observationInterval = observationInterval
@@ -33,6 +44,7 @@ final class PlaybackRecoveryGuard {
         uncountedCallbacks &+= 1
         guard lock.lockIfAvailable() else { return }
         callbacks &+= uncountedCallbacks
+        lastCallbackHostTime = mach_absolute_time()
         lock.unlock()
         uncountedCallbacks = 0
     }
@@ -60,7 +72,16 @@ final class PlaybackRecoveryGuard {
               deviceAvailable, callbacks == probe.callbackCount,
               now - probe.startedAt >= observationInterval, outsideCooldown(now) else { return false }
         lastRecovery = now
+        recoveries &+= 1
         return true
+    }
+
+    func snapshot() -> Snapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return Snapshot(callbackCount: callbacks,
+                        lastCallbackHostTime: lastCallbackHostTime == 0 ? nil : lastCallbackHostTime,
+                        recoveryCount: recoveries)
     }
 
     func invalidate() {

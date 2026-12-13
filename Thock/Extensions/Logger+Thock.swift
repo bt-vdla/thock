@@ -4,7 +4,7 @@ import OSLog
 
 extension Logger {
     /// The app's bundle identifier used as the subsystem for all loggers
-    private static let subsystem = Bundle.main.bundleIdentifier ?? "dev.kamillobinski.Thock"
+    static let subsystem = Bundle.main.bundleIdentifier ?? "dev.kamillobinski.Thock"
     
     // MARK: - Categories
     

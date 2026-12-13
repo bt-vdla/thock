@@ -4,6 +4,8 @@ struct UtilitiesSettingsView: View {
     @State private var isCleaningMode = SettingsEngine.shared.isCleaningModeEnabled()
     @State private var hasAccessibility = PermissionHelper.isAccessibilityGranted()
     @State private var refreshID = UUID()
+    @State private var diagnosticsStatus: String?
+    @State private var isExportingDiagnostics = false
     
     var body: some View {
         ScrollView {
@@ -39,6 +41,34 @@ struct UtilitiesSettingsView: View {
                     }
                 }
                 
+                SettingsSectionView(title: L10n.diagnostics) {
+                    SettingsRowView(
+                        title: L10n.exportDiagnostics,
+                        subtitle: diagnosticsStatus ?? L10n.exportDiagnosticsSubtitle,
+                        control: AnyView(
+                            HStack(spacing: 6) {
+                                Button(L10n.diagnosticsCopyButton) {
+                                    isExportingDiagnostics = true
+                                    DiagnosticsExporter.copyToClipboard { copied in
+                                        isExportingDiagnostics = false
+                                        diagnosticsStatus = copied ? L10n.diagnosticsCopied : L10n.diagnosticsFailed
+                                    }
+                                }
+                                Button(L10n.diagnosticsSaveButton) {
+                                    isExportingDiagnostics = true
+                                    DiagnosticsExporter.exportToFile { url in
+                                        isExportingDiagnostics = false
+                                        diagnosticsStatus = url != nil ? L10n.diagnosticsSaved : L10n.diagnosticsFailed
+                                    }
+                                }
+                            }
+                            .controlSize(.small)
+                            .disabled(isExportingDiagnostics)
+                        ),
+                        isLast: true
+                    )
+                }
+                
                 Spacer()
             }
             .padding([.leading, .trailing, .bottom], 20)
@@ -54,6 +84,7 @@ struct UtilitiesSettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { _ in
             refreshID = UUID()
+            diagnosticsStatus = nil
         }
     }
 }

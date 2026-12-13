@@ -15,7 +15,11 @@ class KeyboardEventTracker {
     private var lastEventTime: Double = 0
     /// Keys whose press the rapid-event filter muted, so their release is muted too.
     private var rapidKeys: Set<Int64> = []
-    private var tapReEnableCount = 0
+    /// Last state each modifier sounded with, so a repeated flagsChanged that changes nothing for
+    /// that key stays silent. A modifier with no entry sounds whatever its state.
+    private var modifierStates: [Int64: Bool] = [:]
+    /// Times the system disabled the tap (timeout or user input) and it was re-enabled
+    private(set) var tapReEnableCount = 0
     
     /// Receives every key transition (keyCode, isKeyDown) for visual display,
     /// independent of sound-related settings. Invoked on the tap's run loop (main).
@@ -31,6 +35,12 @@ class KeyboardEventTracker {
 
     /// Whether the event tap exists and is delivering events.
     var isTracking: Bool { eventMonitor != nil }
+
+    /// Whether the system currently has the tap enabled.
+    var isTapEnabled: Bool { eventMonitor.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+
+    /// Whether the tap swallows keys for cleaning mode rather than only listening.
+    var isCleaningModeTap: Bool { eventMonitor != nil && tapIsActive }
     
     private var cleaningModeObserver: NSObjectProtocol?
     private var tapIsActive = false
@@ -121,34 +131,11 @@ class KeyboardEventTracker {
                 let latencyId = startLatencyMeasurement()
                 recordLatencyCheckpoint(latencyId, point: .keyEventReceived)
                 
-                // Track held keys before any filter runs. A muted release that skipped this
-                // would leave its key marked as held and silence that key's next press.
-                let soundAction: (keyCode: Int64, isKeyDown: Bool)?
-                switch type {
-                case .keyDown where !tracker.pressedKeys.contains(keyCode):
-                    tracker.pressedKeys.insert(keyCode)
-                    soundAction = (keyCode, true)
-                    
-                case .keyUp:
-                    tracker.pressedKeys.remove(keyCode)
-                    soundAction = (keyCode, false)
-                    
-                case .flagsChanged:
-                    // Respect the user setting to ignore modifier key sounds
-                    if !SettingsEngine.shared.isModifierKeySoundDisabled() {
-                        // Event flags survive missed transitions. Side-specific masks
-                        // also distinguish releases while the opposite key stays held.
-                        guard let modifierMask = tracker.modifierMask(for: keyCode) else {
-                            return Unmanaged.passUnretained(event)
-                        }
-                        soundAction = (keyCode, event.flags.contains(modifierMask))
-                    } else {
-                        soundAction = nil
-                    }
-                    
-                default:
-                    soundAction = nil
-                }
+                let soundAction = tracker.soundAction(
+                    for: type, keyCode: keyCode,
+                    isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+                    flags: event.flags,
+                    modifierSoundDisabled: SettingsEngine.shared.isModifierKeySoundDisabled())
                 
                 guard let action = soundAction else { return Unmanaged.passUnretained(event) }
                 
@@ -204,10 +191,50 @@ class KeyboardEventTracker {
         }
         pressedKeys.removeAll()
         rapidKeys.removeAll()
+        modifierStates.removeAll()
         visualPressedKeys.removeAll()
         runLoopSource = nil
         trackedRunLoop = nil
         DispatchQueue.main.async { [weak self] in self?.onKeyVisualReset?() }
+    }
+    
+    /// Decides which key transition, if any, an event sounds as. Held keys are tracked here, before
+    /// any filter runs: a muted release that skipped this would leave its key marked as held and
+    /// silence that key's next press.
+    ///
+    /// A key-down the system marks as auto-repeat never sounds (#116). Holding a key makes the
+    /// system post one every key-repeat interval (about ten a second); held-key tracking alone
+    /// suppressed them only while the key was still recorded as held, and that record is cleared
+    /// whenever the tap is re-enabled after the system disabled it or recreated, so a held key
+    /// then sounded again on its next repeat. A modifier sounds only when its state changes, so
+    /// a flagsChanged event that leaves it as it was (posted by remapping tools, or for a
+    /// different key's change) does not replay it.
+    func soundAction(for type: CGEventType, keyCode: Int64, isAutorepeat: Bool, flags: CGEventFlags,
+                     modifierSoundDisabled: Bool) -> (keyCode: Int64, isKeyDown: Bool)? {
+        switch type {
+        case .keyDown:
+            guard !pressedKeys.contains(keyCode) else { return nil }
+            pressedKeys.insert(keyCode)
+            // A repeat of a key held since before the record was cleared: hold it silently
+            return isAutorepeat ? nil : (keyCode, true)
+            
+        case .keyUp:
+            pressedKeys.remove(keyCode)
+            return (keyCode, false)
+            
+        case .flagsChanged:
+            // Event flags survive missed transitions. Side-specific masks also distinguish
+            // releases while the opposite key stays held.
+            guard let modifierMask = modifierMask(for: keyCode) else { return nil }
+            let isDown = flags.contains(modifierMask)
+            let previous = modifierStates.updateValue(isDown, forKey: keyCode)
+            // Respect the user setting to ignore modifier key sounds
+            guard !modifierSoundDisabled, previous != isDown else { return nil }
+            return (keyCode, isDown)
+            
+        default:
+            return nil
+        }
     }
     
     /// Decides whether "Ignore rapid key events" mutes a key transition. A press is rapid when it
@@ -249,6 +276,7 @@ class KeyboardEventTracker {
         guard let eventMonitor = eventMonitor else { return }
         pressedKeys.removeAll() // Key-up events may have been missed while disabled.
         rapidKeys.removeAll()
+        modifierStates.removeAll()
         visualPressedKeys.removeAll()
         onKeyVisualReset?()
         CGEvent.tapEnable(tap: eventMonitor, enable: true)
