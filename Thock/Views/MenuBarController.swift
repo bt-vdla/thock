@@ -46,6 +46,7 @@ class MenuBarController {
             self.setupMenu()
         }
         updateIconVisibility()
+        forgetSavedIconVisibility()
         
         // StatusBarItem left/right click event
         if let button = statusBarItem.button {
@@ -131,6 +132,17 @@ class MenuBarController {
         )
         guard statusBarItem.isVisible != visible else { return }
         statusBarItem.isVisible = visible
+        forgetSavedIconVisibility()
+        // AppKit may write its copy after this run loop turn; clear that too
+        DispatchQueue.main.async { [weak self] in self?.forgetSavedIconVisibility() }
+    }
+
+    /// AppKit saves `isVisible` under the item's autosave name, apart from Thock's own setting,
+    /// and restores it at launch. A build without the hide option would then start with the icon
+    /// gone and nothing to bring it back, so only Thock's setting is kept.
+    func forgetSavedIconVisibility() {
+        let name: String = statusBarItem.autosaveName ?? MenuBarIconVisibility.defaultAutosaveName
+        UserDefaults.standard.removeObject(forKey: MenuBarIconVisibility.appKitVisibilityKey(autosaveName: name))
     }
     
     /// Toggles sound on/off.

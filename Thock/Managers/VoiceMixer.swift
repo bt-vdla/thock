@@ -310,9 +310,10 @@ final class VoiceMixer {
             mixVoices(into: outputBuffer, frameCount: frameCount, renderer: nil)
         }
 
-        // Sanitize the final mix, with optional soft clipping of finite peaks.
+        // Sanitize the final mix, with soft clipping of finite peaks when the user asked for it
+        // or when constant volume raised the master past unity and peaks would hard-clip.
         OutputLimiter.apply(to: outputBuffer, sampleCount: frameCount * Self.channelCount,
-                            softClippingEnabled: renderMix.softClipping)
+                            softClippingEnabled: renderMix.softClipping || renderMix.levels.requiresLimiting)
     }
 
     /// Render thread side of the handoff: new voices, mix settings and renderer in, events out.

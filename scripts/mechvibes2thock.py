@@ -21,10 +21,14 @@ DARWIN_KEYCODES = {
     3663: "end", 3657: "pgUp", 3665: "pgDn", 57416: "arrUp", 57419: "arrLeft",
     57421: "arrRight", 57424: "arrDown", 42: "shiftLeft", 54: "shiftRight",
     29: "ctrlLeft", 3613: "ctrlRight", 56: "optionLeft", 3640: "optionRight",
-    3675: "commandLeft", 3676: "commandRight", 3612: "enter",
+    3675: "commandLeft", 3676: "commandRight", 3612: "enter",  # numpad Enter, see SECONDARY_KEYCODES
     91: "f13", 92: "f14", 93: "f15", 99: "f16", 100: "f17", 101: "f18", 102: "f19",
     103: "f20",
 }
+
+# Keycodes that share a Thock name with a main key and only stand in when the pack has no
+# sound for that main key: numpad Enter (3612) must not replace the pack's Return sound (28).
+SECONDARY_KEYCODES = {3612}
 
 
 def sanitize_name(name: str) -> str:
@@ -72,6 +76,11 @@ def convert_to_thock(mechvibes_data: dict) -> dict:
             continue
         keyname = DARWIN_KEYCODES.get(keycode)
         if not keyname:
+            continue
+        if keycode in SECONDARY_KEYCODES:
+            # Whatever order the defines come in, a main key's own sound wins
+            if keyname not in key_sounds:
+                key_sounds[keyname] = {"down": [sound], "up": []}
             continue
         key_sounds[keyname] = {"down": [sound], "up": []}
 

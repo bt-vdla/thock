@@ -128,4 +128,10 @@ struct SystemVolumeCompensationTests {
         let gain = SystemVolumeCompensation.gain(outputAttenuation: SystemVolumeCompensation.decibels(forScalar: 0))
         #expect(isClose(gain, pow(10, SystemVolumeCompensation.maxBoostDecibels / 20)))
     }
+
+    @Test func onlyAMasterAboveUnityRequiresLimiting() {
+        #expect(!VolumeLevels(master: 1).requiresLimiting)
+        #expect(!VolumeLevels(master: 0.5).compensating(outputAttenuation: -3).requiresLimiting)
+        #expect(VolumeLevels(master: 1).compensating(outputAttenuation: -6).requiresLimiting)
+    }
 }

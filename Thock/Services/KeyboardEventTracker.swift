@@ -199,7 +199,11 @@ class KeyboardEventTracker {
         visualPressedKeys.removeAll()
         runLoopSource = nil
         trackedRunLoop = nil
-        DispatchQueue.main.async { [weak self] in self?.onKeyVisualReset?() }
+        // Captured now: the owner often releases the tracker right after stopping it (or this
+        // runs from deinit), and the reset must still reach the overlay and HUD.
+        if let reset = onKeyVisualReset {
+            DispatchQueue.main.async { reset() }
+        }
     }
     
     /// Decides which key transition, if any, an event sounds as. Held keys are tracked here, before
@@ -217,9 +221,11 @@ class KeyboardEventTracker {
                      modifierSoundDisabled: Bool) -> (keyCode: Int64, isKeyDown: Bool)? {
         switch type {
         case .keyDown:
-            guard !pressedKeys.contains(keyCode) else { return nil }
             pressedKeys.insert(keyCode)
-            // A repeat of a key held since before the record was cleared: hold it silently
+            // A repeat, including one of a key held since before the record was cleared: hold
+            // it silently. Any other key-down is a new press even if the key still reads as
+            // held: its release was missed (Secure Event Input turned on between press and
+            // release, or an earlier tap swallowed the key-up), and must not mute the key.
             return isAutorepeat ? nil : (keyCode, true)
             
         case .keyUp:

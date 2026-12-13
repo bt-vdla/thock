@@ -20,13 +20,21 @@ struct PermissionRecoveryView: View {
                     .accessibilityHidden(true)
 
                 PermissionStepView(watcher: permission)
+
+                if permission.isGranted && permission.isTapBlocked {
+                    Text(L10n.onboardingAccessNeedsRelaunch)
+                        .font(OnboardingTheme.caption)
+                        .foregroundStyle(OnboardingTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(width: OnboardingMetrics.columnWidth)
             .frame(maxHeight: .infinity)
 
             HStack(spacing: 10) {
                 Spacer()
-                if permission.isGranted {
+                if permission.isListening {
                     OnboardingButton(L10n.onboardingContinue, kind: .primary, action: onClose)
                         .keyboardShortcut(.defaultAction)
                 } else {

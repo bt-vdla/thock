@@ -10,6 +10,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     private var mouseEventTracker: MouseEventTracker!
     private var isWaitingForPermission = false
     private var permissionObservers: [NSObjectProtocol] = []
+    /// Light poll of the permission: picks up a grant made while Thock is in the background
+    /// (a menu bar app rarely becomes active) and a revocation that leaves the tap enabled
+    private var permissionPollTimer: Timer?
+    private var lastPolledCanListen = false
+    /// Set while the trackers are being started, so a recheck posted meanwhile cannot re-enter
+    private var isStartingTrackers = false
     private var didCompleteOneTimeSetup = false
     
     // MARK: - App Lifecycle
@@ -37,6 +43,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         #endif
 
         startPermissionObservers()
+        lastPolledCanListen = PermissionHelper.canListenToInput()
 
         if PermissionHelper.canListenToInput() {
             continueAppInitialization()
@@ -61,6 +68,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        permissionPollTimer?.invalidate()
+        permissionPollTimer = nil
         permissionObservers.forEach {
             NotificationCenter.default.removeObserver($0)
             DistributedNotificationCenter.default().removeObserver($0)
@@ -68,6 +77,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         keyboardEventTracker?.stopTracking()
         mouseEventTracker?.stopTracking()
         PipeListenerService.shared.cleanUp()
+        menuBarController?.forgetSavedIconVisibility()
         // Hand the output device its own IO buffer size back
         SoundManager.shared.releaseOutputDevice()
     }
@@ -146,10 +156,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
     
     // MARK: - Permission Monitoring
     
-    /// Permissions are re-checked on events instead of polled: when the app becomes active,
-    /// when the menu bar icon is clicked, and when the permission window sees a change.
-    /// A missing or revoked permission is also detected by the trackers themselves
-    /// (tap creation fails, or the tap gets disabled).
+    /// Permissions are re-checked on events: when the app becomes active, when the menu bar
+    /// icon is clicked, when the permission window sees a change and when Accessibility changes.
+    /// A light poll backs them up (every second while waiting for access, every few seconds
+    /// otherwise): Thock usually never becomes active, and a revoked listen-only tap often just
+    /// stops receiving events without being disabled.
     private func startPermissionObservers() {
         permissionObservers.append(NotificationCenter.default.addObserver(
             forName: .permissionRecheckRequested, object: nil, queue: .main
@@ -161,30 +172,63 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         ) { [weak self] _ in
             self?.recheckPermissions()
         })
-        // Accessibility only matters for cleaning mode: leave it if access goes away.
+        // Accessibility gates cleaning mode, and still lets a legacy Accessibility-only setup
+        // listen: recheck both when it changes (the new value settles a moment later).
         permissionObservers.append(DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.accessibility.api"), object: nil, queue: .main
-        ) { _ in
+        ) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                guard SettingsEngine.shared.isCleaningModeEnabled(), !PermissionHelper.isAccessibilityGranted() else { return }
-                Logger.lifecycle.warning("Accessibility revoked, turning cleaning mode off")
-                SettingsEngine.shared.setCleaningMode(false)
+                self?.recheckPermissions()
             }
         })
+        schedulePermissionPoll()
+    }
+
+    /// (Re)starts the poll at the cadence the current state needs
+    private func schedulePermissionPoll() {
+        let interval: TimeInterval = isWaitingForPermission ? 1 : 5
+        if let timer = permissionPollTimer, timer.isValid, timer.timeInterval == interval { return }
+        permissionPollTimer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            self?.pollPermission()
+        }
+        timer.tolerance = interval / 2
+        RunLoop.main.add(timer, forMode: .common)
+        permissionPollTimer = timer
+    }
+
+    private func pollPermission() {
+        let canListen = PermissionHelper.canListenToInput()
+        let wasListening = lastPolledCanListen
+        lastPolledCanListen = canListen
+        if isWaitingForPermission {
+            // Only a fresh grant: one that already reads as granted while the tap stays blocked
+            // is retried on the user's next move, not every second.
+            guard canListen, !wasListening else { return }
+            recheckPermissions()
+        } else if !canListen, keyboardEventTracker != nil {
+            recheckPermissions()
+        }
     }
 
     private func recheckPermissions() {
+        guard !isStartingTrackers else { return }
         if SettingsEngine.shared.isCleaningModeEnabled(), !PermissionHelper.isAccessibilityGranted() {
+            Logger.lifecycle.warning("Accessibility missing, turning cleaning mode off")
             SettingsEngine.shared.setCleaningMode(false)
         }
 
         let canListen = PermissionHelper.canListenToInput()
+        if !canListen {
+            PermissionHelper.isInputTapBlockedDespiteGrant = false
+        }
         if isWaitingForPermission {
             guard canListen else { return }
             Logger.lifecycle.info("Input Monitoring granted, starting event trackers")
             isWaitingForPermission = false
             menuBarController.setNeedsAuthorization(false)
             continueAppInitialization()
+            schedulePermissionPoll()
         } else if !canListen, keyboardEventTracker != nil {
             Logger.lifecycle.warning("Input Monitoring revoked, stopping event trackers")
             handleInputPermissionMissing(takeFocus: false)
@@ -203,6 +247,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
 
         isWaitingForPermission = true
         menuBarController.setNeedsAuthorization(true)
+        schedulePermissionPoll()
         showPermissionRecovery(takeFocus: takeFocus)
     }
 
@@ -239,13 +284,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         }
 
         _ = PipeListenerService.shared
+        isStartingTrackers = true
         initializeKeyboardEventTracker()
+        isStartingTrackers = false
         guard keyboardEventTracker?.isTracking == true else {
-            // Permission checks passed but the tap still can't be created (e.g. the
-            // permission moved in System Settings): treat it as missing.
+            // Permission checks passed but the tap still can't be created (a stale TCC entry
+            // after the app was re-signed, or a grant that needs a relaunch). Retrying will not
+            // help, so the permission window says to relaunch or re-add Thock instead of
+            // reading as granted.
+            let blocked = PermissionHelper.canListenToInput()
+            PermissionHelper.isInputTapBlockedDespiteGrant = blocked
+            if blocked {
+                Logger.lifecycle.error("Input access reads as granted but the event tap can't be created")
+            }
             handleInputPermissionMissing(takeFocus: false)
             return
         }
+        PermissionHelper.isInputTapBlockedDespiteGrant = false
         NotificationCenter.default.post(name: .keyboardTrackingDidStart, object: nil)
         initializeMouseEventTracker()
         initializeAudioMonitor()

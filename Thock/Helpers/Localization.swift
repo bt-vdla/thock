@@ -2877,6 +2877,22 @@ struct L10n {
         }
     }
 
+    static var onboardingAccessNeedsRelaunch: String {
+        switch lang {
+        case .english: return "Access is on, but macOS hasn't applied it to Thock yet. Quit and reopen Thock, or remove Thock from Input Monitoring and add it again."
+        case .spanish: return "El acceso está activado, pero macOS aún no lo ha aplicado a Thock. Cierra y vuelve a abrir Thock, o quita Thock de Monitorización de entrada y vuelve a añadirlo."
+        case .french: return "L'accès est activé, mais macOS ne l'a pas encore appliqué à Thock. Quittez puis rouvrez Thock, ou retirez Thock de Surveillance de l'entrée et ajoutez-le à nouveau."
+        case .chinese: return "访问权限已开启，但 macOS 尚未将其应用到 Thock。请退出并重新打开 Thock，或在“输入监控”中移除 Thock 后重新添加。"
+        case .japanese: return "アクセスはオンですが、macOS がまだ Thock に適用していません。Thock を終了して開き直すか、「入力監視」から Thock を削除して追加し直してください。"
+        case .german: return "Der Zugriff ist aktiviert, aber macOS hat ihn noch nicht auf Thock angewendet. Beende Thock und öffne es erneut, oder entferne Thock aus „Eingabeüberwachung“ und füge es wieder hinzu."
+        case .vietnamese: return "Quyền truy cập đã bật, nhưng macOS chưa áp dụng cho Thock. Hãy thoát và mở lại Thock, hoặc xóa Thock khỏi Giám sát đầu vào rồi thêm lại."
+        case .italian: return "L'accesso è attivo, ma macOS non l'ha ancora applicato a Thock. Esci e riapri Thock, oppure rimuovi Thock da Monitoraggio input e aggiungilo di nuovo."
+        case .portuguese: return "O acesso está ativado, mas o macOS ainda não o aplicou ao Thock. Encerre e reabra o Thock, ou remova o Thock de Monitoramento de Entrada e adicione-o novamente."
+        case .russian: return "Доступ включён, но macOS ещё не применила его к Thock. Закройте и снова откройте Thock или удалите Thock из «Мониторинга ввода» и добавьте снова."
+        case .polish: return "Dostęp jest włączony, ale macOS jeszcze nie zastosował go do Thock. Zamknij i ponownie otwórz Thock albo usuń Thock z Monitorowania wprowadzania i dodaj go ponownie."
+        }
+    }
+
     static func onboardingStep(_ current: Int, of total: Int) -> String {
         let format: String
         switch lang {

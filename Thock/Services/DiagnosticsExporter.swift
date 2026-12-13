@@ -177,7 +177,22 @@ enum DiagnosticsExporter {
             Row(label: "Volume (master/keyboard/mouse)", value: String(format: "%.2f / %.2f / %.2f", settings.getVolume(), settings.getKeyboardVolume(), settings.getMouseVolume())),
             Row(label: "Auto-enable on headphones", value: yesNo(settings.isAutoEnableOnHeadphoneEnabled())),
             Row(label: "Key overlay", value: settings.isKeyOverlayEnabled() ? "on (\(settings.keyOverlayMode()))" : "off"),
+            Row(label: "Constant volume", value: constantVolumeDescription()),
+            // The mode and how many apps are chosen, never which ones
+            Row(label: "App filter", value: "\(settings.getAppFilterMode().rawValue) (\(settings.getAppFilterBundleIDs().count) apps chosen)"),
+            Row(label: "Muted by app filter now", value: yesNo(!AppFilterService.shared.isSoundAllowed)),
+            Row(label: "Menu bar icon hidden", value: yesNo(settings.isMenuBarIconHidden())),
         ])
+    }
+
+    /// Whether constant volume is on and how far it raises the master right now. Main thread.
+    private static func constantVolumeDescription() -> String {
+        guard SettingsEngine.shared.isConstantVolumeEnabled() else { return "off" }
+        let attenuation = OutputDevice.preferredOutputDeviceID().flatMap { OutputDevice.outputAttenuation($0) }
+        let master = SettingsEngine.shared.getVolume()
+        let compensated = SystemVolumeCompensation.compensatedMaster(master, outputAttenuation: attenuation)
+        let device = attenuation.map { String(format: "%.1f dB", $0) } ?? "no volume control"
+        return String(format: "on (device %@, master %.2f played as %.2f)", device, master, compensated)
     }
 
     // MARK: - Log

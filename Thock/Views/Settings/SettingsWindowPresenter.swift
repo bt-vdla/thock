@@ -7,8 +7,7 @@ import SwiftUI
 enum SettingsWindowPresenter {
     static func show() {
         if let existingWindow = NSApplication.shared.windows.first(where: { $0.contentView is NSHostingView<SettingsView> }) {
-            existingWindow.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            bringForward(existingWindow)
             return
         }
         
@@ -26,7 +25,19 @@ enum SettingsWindowPresenter {
         window.toolbarStyle = .unified
         window.contentView = NSHostingView(rootView: settingsView)
         window.isReleasedWhenClosed = false
+        bringForward(window)
+    }
+
+    /// From macOS 14 activation is cooperative and `ignoringOtherApps` is ignored, so a request
+    /// with no user event behind it (the CLI's pipe command) can be refused while another app is
+    /// in front. Ordering the window front regardless keeps it visible above that app even then.
+    private static func bringForward(_ window: NSWindow) {
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if #available(macOS 14.0, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        window.orderFrontRegardless()
     }
 }

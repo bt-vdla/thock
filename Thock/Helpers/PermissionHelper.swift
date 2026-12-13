@@ -145,6 +145,11 @@ enum PermissionHelper {
         NSWorkspace.shared.open(settingsURL(for: permission))
     }
 
+    /// Main thread only. True while Input Monitoring reads as granted but the event tap still
+    /// cannot be created: a stale TCC entry (the app was re-signed by an update) or a grant that
+    /// needs a relaunch. Retrying will not help; the permission window says what will.
+    static var isInputTapBlockedDespiteGrant = false
+
     /// Asks whoever waits for a permission to check again.
     static func requestRecheck() {
         NotificationCenter.default.post(name: .permissionRecheckRequested, object: nil)

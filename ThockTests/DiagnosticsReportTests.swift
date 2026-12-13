@@ -127,6 +127,29 @@ struct KeyRepeatSoundTests {
         #expect(press(tracker, 4) == true)
     }
 
+    @Test func freshPressAfterAMissedReleaseStillSounds() {
+        // Secure Event Input turned on between press and release, so the key-up never arrived
+        let tracker = KeyboardEventTracker()
+        #expect(press(tracker, 48) == true)
+        #expect(press(tracker, 48) == true)
+        #expect(press(tracker, 48, repeat: true) == nil)
+    }
+
+    @Test func visualResetReachesTheOverlayAfterTheTrackerIsReleased() async {
+        // stopTracking runs again from deinit, so the continuation is resumed once only
+        var pending: CheckedContinuation<Void, Never>?
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            pending = continuation
+            var tracker: KeyboardEventTracker? = KeyboardEventTracker()
+            tracker?.onKeyVisualReset = {
+                pending?.resume()
+                pending = nil
+            }
+            tracker?.stopTracking()
+            tracker = nil
+        }
+    }
+
     @Test func modifierSoundsOnlyWhenItsStateChanges() {
         let tracker = KeyboardEventTracker()
         let leftShift: Int64 = 56

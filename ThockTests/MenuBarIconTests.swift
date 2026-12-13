@@ -20,6 +20,11 @@ struct MenuBarIconTests {
         #expect(MenuBarIconVisibility.isVisible(hiddenByUser: false, needsAuthorization: true))
     }
 
+    @Test func appKitVisibilityKeyMatchesItsSavedName() {
+        #expect(MenuBarIconVisibility.appKitVisibilityKey(autosaveName: MenuBarIconVisibility.defaultAutosaveName)
+                == "NSStatusItem Visible Item-0")
+    }
+
     // MARK: - Pipe arguments
 
     @Test func parsesBooleans() {

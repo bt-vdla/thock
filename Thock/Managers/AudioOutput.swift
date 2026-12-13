@@ -308,7 +308,10 @@ final class AudioOutput {
             let effective = applyDeviceBufferSize(deviceID)
             if effective > maxFrames {
                 Logger.audio.info("Device buffer is now \(effective) frames, above the unit's \(maxFrames), reinitializing")
-                reinitialize(with: currentBufferSize)
+                // This runs on the playback queue; the rebuild touches main-queue state (output
+                // kind and volume monitors, the spatial renderer), so it happens on main like the
+                // failure path below. The sound about to be enqueued is kept across the rebuild.
+                scheduleRecoveryReinitialization(ifStillAt: generation, preservingLatestSound: true)
                 return
             }
         }
@@ -328,16 +331,21 @@ final class AudioOutput {
             Logger.audio.error("Failed to restart audio output: \(status), unit is in bad state - reinitializing")
 
             // Unit failed to restart, full reinit to recover
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.lifecycleLock.lock()
-                defer { self.lifecycleLock.unlock() }
-                self.queueStateLock.lock()
-                let needsRecovery = self.outputGeneration == generation && !self.isOutputRunning
-                self.queueStateLock.unlock()
-                guard needsRecovery else { return }
-                self.reinitialize(with: self.currentBufferSize)
-            }
+            scheduleRecoveryReinitialization(ifStillAt: generation, preservingLatestSound: false)
+        }
+    }
+
+    /// Rebuilds the output on the main queue, unless it was rebuilt or restarted since `generation`
+    private func scheduleRecoveryReinitialization(ifStillAt generation: UInt64, preservingLatestSound: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.lifecycleLock.lock()
+            defer { self.lifecycleLock.unlock() }
+            self.queueStateLock.lock()
+            let needsRecovery = self.outputGeneration == generation && !self.isOutputRunning
+            self.queueStateLock.unlock()
+            guard needsRecovery else { return }
+            self.reinitialize(with: self.currentBufferSize, preservingLatestSound: preservingLatestSound)
         }
     }
 

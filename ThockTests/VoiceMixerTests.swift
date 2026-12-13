@@ -65,4 +65,23 @@ struct VoiceMixerTests {
         }
         #expect(samples.allSatisfy { $0 == 0 })
     }
+
+    @Test func boostedMasterIsLimitedEvenWithSoftClippingOff() throws {
+        let mixer = makeMixer()
+        // Constant volume at its cap with the soft-clipping setting off
+        mixer.publish(levels: VolumeLevels(master: SystemVolumeCompensation.maxMaster))
+        let sound = PCMSound(data: Array(repeating: 0.7, count: 16), frameCount: 8)
+        try start(sound, on: mixer)
+        let output = render(mixer, frames: 8)
+        #expect(output.allSatisfy { $0 > 0.7 && $0 < 1 }, "Peaks above full scale are softened, never hard-clipped")
+    }
+
+    @Test func unityMasterLeavesPeaksAloneWithSoftClippingOff() throws {
+        let mixer = makeMixer()
+        mixer.publish(levels: VolumeLevels(master: 1))
+        let sound = PCMSound(data: Array(repeating: 0.9, count: 16), frameCount: 8)
+        try start(sound, on: mixer)
+        let output = render(mixer, frames: 8)
+        #expect(output.allSatisfy { abs($0 - 0.9) < 0.000001 })
+    }
 }

@@ -239,15 +239,25 @@ jobs:
           xmllint --noout build/appcast.xml
           cat build/appcast.xml
 
+      # A rerun must reuse the release an earlier attempt created. softprops/action-gh-release
+      # looks it up with GET /releases/tags/{tag}, which never returns drafts, so a rerun after a
+      # failed publish made a second draft for the same tag. `gh release view` finds drafts too;
+      # the assets are replaced so the zip, the appcast and the cask all come from this run.
       - name: Upload release artifact
-        uses: softprops/action-gh-release@v1
-        with:
-          files: |
-            build/${{ env.ZIP_NAME }}
-            build/appcast.xml
-          body_path: docs/releases/${{ github.ref_name }}.md
-          draft: true
-          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          NOTES="docs/releases/$VERSION.md"
+          if gh release view "$VERSION" --repo "$REPO" > /dev/null 2>&1; then
+            echo "Release $VERSION exists from an earlier attempt, replacing its assets"
+            gh release edit "$VERSION" --repo "$REPO" --notes-file "$NOTES"
+            gh release upload "$VERSION" --repo "$REPO" --clobber "build/$ZIP_NAME" build/appcast.xml
+          else
+            gh release create "$VERSION" --repo "$REPO" --draft --verify-tag \
+              --title "$VERSION" --notes-file "$NOTES" "build/$ZIP_NAME" build/appcast.xml
+          fi
 
       - name: Publish release
         env:

@@ -159,6 +159,15 @@ if [[ ! -p "$PIPE" ]]; then
   exit 1
 fi
 
+# show-settings: ask LaunchServices to reopen Thock first. The reopen is requested from the
+# terminal in front, so macOS lets Thock come forward; a window opened over the pipe by a
+# background app can end up behind the terminal on macOS 14 and later.
+if [[ "$1" == "show-settings" && $# -eq 1 ]]; then
+  if open -b dev.kamillobinski.Thock 2>/dev/null; then
+    exit 0
+  fi
+fi
+
 COMMAND=""
 for arg in "$@"; do
   escaped_arg="${arg//\"/\\\"}"

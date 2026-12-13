@@ -31,6 +31,12 @@ struct VolumeLevels {
         return Self(master: master, keyboard: keyboard, mouse: mouse)
     }
 
+    /// Whether the master is above unity, which only constant volume does. Samples can then pass
+    /// full scale, so the mix is always soft-limited instead of hard-clipping at the device.
+    var requiresLimiting: Bool {
+        master > 1
+    }
+
     static func clamped(_ value: Float) -> Float {
         guard value.isFinite else { return 0 }
         return max(0, min(1, value))
@@ -44,8 +50,8 @@ struct VolumeLevels {
 enum SystemVolumeCompensation {
     /// The most the master is raised, +12 dB (4x). Past this the system volume wins.
     static let maxBoostDecibels: Float = 12
-    /// The highest compensated master, twice Thock's own maximum. Overlapping sounds beyond full
-    /// scale are left to the soft clipper.
+    /// The highest compensated master, twice Thock's own maximum. A master above 1 always runs
+    /// the soft limiter, whatever the soft-clipping setting (`VolumeLevels.requiresLimiting`).
     static let maxMaster: Float = 2
 
     /// Linear gain undoing `decibels` of attenuation (at or below 0) up to the cap. Nil, a

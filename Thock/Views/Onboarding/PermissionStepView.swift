@@ -7,14 +7,23 @@ import ApplicationServices
 @Observable
 final class InputMonitoringPermissionWatcher {
     private(set) var isGranted = PermissionHelper.canListenToInput()
+    /// Granted, yet macOS still refuses the event tap (see `PermissionHelper.isInputTapBlockedDespiteGrant`)
+    private(set) var isTapBlocked = PermissionHelper.isInputTapBlockedDespiteGrant
     private(set) var didOpenSettings = false
     @ObservationIgnored private var timer: Timer?
 
+    /// Thock is actually hearing input, not just holding the permission
+    var isListening: Bool { isGranted && !isTapBlocked }
+
     init() {
         // The window is showing: give the app a chance to pick up a grant made meanwhile.
-        PermissionHelper.requestRecheck()
+        // Posted on the next turn of the run loop, never from inside init: the app's handler
+        // can end up showing this very window again, and a synchronous post would recurse.
+        DispatchQueue.main.async { PermissionHelper.requestRecheck() }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self else { return }
+            let blocked = PermissionHelper.isInputTapBlockedDespiteGrant
+            if blocked != self.isTapBlocked { self.isTapBlocked = blocked }
             let granted = PermissionHelper.canListenToInput()
             guard granted != self.isGranted else { return }
             self.isGranted = granted
@@ -57,7 +66,7 @@ struct PermissionStepView: View {
                 Divider().overlay(OnboardingTheme.hairline)
                 row(index: 3, title: L10n.onboardingHearEverywhere,
                     detail: nil,
-                    state: watcher.isGranted && audio.isSystemTrackingActive ? .done : (watcher.isGranted ? .active : .pending))
+                    state: watcher.isListening && audio.isSystemTrackingActive ? .done : (watcher.isGranted ? .active : .pending))
             }
             .padding(.horizontal, 14)
             .onboardingPanel(cornerRadius: OnboardingMetrics.panelRadius)

@@ -8,4 +8,12 @@ enum MenuBarIconVisibility {
     static func isVisible(hiddenByUser: Bool, needsAuthorization: Bool) -> Bool {
         !hiddenByUser || needsAuthorization
     }
+
+    /// The autosave name AppKit gives the first status item when none is set
+    static let defaultAutosaveName = "Item-0"
+
+    /// The defaults key under which AppKit saves a status item's visibility
+    static func appKitVisibilityKey(autosaveName: String) -> String {
+        "NSStatusItem Visible \(autosaveName)"
+    }
 }
