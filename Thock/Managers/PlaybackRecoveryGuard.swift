@@ -2,7 +2,7 @@ import Foundation
 import os
 
 /// Pending playback keeps one delayed check armed. Silence alone never arms recovery.
-/// Callbacks only increment a counter; they never touch queue lifecycle state.
+/// Callbacks only increment a counter, never waiting for it; they never touch queue lifecycle state.
 final class PlaybackRecoveryGuard {
     struct Probe: Equatable {
         let id: UInt64
@@ -14,9 +14,11 @@ final class PlaybackRecoveryGuard {
 
     let observationInterval: TimeInterval
     private let cooldown: TimeInterval
-    // recordCallback runs on the device's realtime IO thread, an unfair lock lends it priority
+    // recordCallback runs on the device's realtime IO thread, which only ever tries this lock
     private let lock = OSAllocatedUnfairLock()
     private var callbacks: UInt64 = 0
+    /// Callbacks counted while the lock was busy, touched by the callback thread only
+    private var uncountedCallbacks: UInt64 = 0
     private var nextID: UInt64 = 0
     private var pending: Probe?
     private var lastRecovery: TimeInterval?
@@ -26,10 +28,13 @@ final class PlaybackRecoveryGuard {
         self.cooldown = cooldown
     }
 
+    /// Never waits: when a probe holds the lock the callback is added on a later one
     func recordCallback() {
-        lock.lock()
-        callbacks &+= 1
+        uncountedCallbacks &+= 1
+        guard lock.lockIfAvailable() else { return }
+        callbacks &+= uncountedCallbacks
         lock.unlock()
+        uncountedCallbacks = 0
     }
 
     func beginProbe(generation: UInt64, now: TimeInterval) -> Probe? {

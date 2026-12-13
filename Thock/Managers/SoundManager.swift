@@ -61,12 +61,110 @@ final class SoundManager {
     // MARK: - Sound Storage
     private var soundLibrary: [String: PCMSound] = [:]
     private var mouseSoundLibrary: [MouseButtonEvent: [PCMSound]] = [:]
-    private var activeSounds: [ActiveSound] = []
-    // The render callback takes this lock and the volume lock on the device's realtime IO
-    // thread. Unfair locks hand that thread's priority to whoever holds them.
-    private let activeSoundsLock = OSAllocatedUnfairLock()
     
-    // MARK: - Spatial Audio (guarded by activeSoundsLock)
+    // MARK: - Voices
+    //
+    // The render callback runs on the device's realtime IO thread and must never wait on a lock
+    // another thread holds, allocate, free or log. Voices therefore cross threads in three parts:
+    //  - Producers (play/enqueue, serialised by audioLifecycleLock) keep every voice's references
+    //    (its PCMSound, latency id) in a fixed table of records, and publish a plain-value
+    //    VoiceRequest into a preallocated ring.
+    //  - The render thread takes requests and the published mix settings only when it gets the
+    //    handoff lock on the first try, otherwise it renders this block with what it has and
+    //    picks them up on the next. It owns the voice list, in preallocated storage.
+    //  - Voices that start or end become events the render thread hands back the same way. A
+    //    producer collects them, completes latency measurements and frees the records.
+    
+    /// Voices mixed at once, a new voice past this takes the oldest one's place
+    static let maxPolyphony = 64
+    /// Voices admitted and not yet reported finished by the render thread. Bounds every ring, so
+    /// none can overflow, a play() past it is dropped (only when the output stopped calling back).
+    static let voiceRecordCapacity = 128
+    
+    /// What the producer keeps of a voice while the render thread plays it
+    struct VoiceRecord {
+        let sound: PCMSound
+        /// Pitch as a playback rate, 1 plays the sound as recorded
+        let rate: Double
+        let latencyId: UUID?
+        let source: VolumeLevels.Source
+        let position: SoundPosition?
+        /// Admission order, the largest is the newest voice
+        let sequence: UInt64
+    }
+    
+    // Guarded by audioLifecycleLock
+    private var voiceRecords = [VoiceRecord?](repeating: nil, count: SoundManager.voiceRecordCapacity)
+    private var freeVoiceRecords = Array((0..<SoundManager.voiceRecordCapacity).reversed())
+    private var voiceSequence: UInt64 = 0
+    
+    /// Plain values only, so handing one over never retains or releases. The pointers stay valid
+    /// while the record keeps the PCMSound alive.
+    struct VoiceRequest {
+        let record: Int
+        /// Interleaved stereo
+        let samples: UnsafeBufferPointer<Float>
+        /// Mono downmix, set when the voice should go through the spatial renderer
+        let mono: UnsafeBufferPointer<Float>?
+        let frameCount: Int
+        /// Source frames consumed per output frame
+        let step: Double
+        /// Stereo gains on the dry path, (1, 1) unless panned for speakers
+        let gains: (left: Float, right: Float)
+        let source: VolumeLevels.Source
+        let position: SoundPosition?
+        
+        /// The pitch rate scaled by the ratio of the sound's sample rate to the output's, so a
+        /// 44.1 kHz pack is not sharp on a 48 kHz device. Matching rates return the pitch rate
+        /// untouched, keeping the resampler's unity fast path exact.
+        static func step(rate: Double, soundSampleRate: Double?, outputSampleRate: Double) -> Double {
+            guard let soundSampleRate, soundSampleRate > 0, outputSampleRate > 0,
+                  soundSampleRate != outputSampleRate else { return rate }
+            return rate * soundSampleRate / outputSampleRate
+        }
+    }
+    
+    enum VoiceEvent {
+        case started(record: Int, at: CFAbsoluteTime)
+        case finished(record: Int)
+    }
+    
+    private struct MixSettings {
+        var levels: VolumeLevels
+        var softClipping: Bool
+    }
+    
+    // Handoff, guarded by handoffLock. Producers lock it, the render thread only tries it.
+    private let handoffLock = OSAllocatedUnfairLock()
+    private let pendingVoices = FixedRing<VoiceRequest>(capacity: SoundManager.voiceRecordCapacity)
+    /// Each record yields at most a start and an end
+    private let voiceEvents = FixedRing<VoiceEvent>(capacity: 2 * SoundManager.voiceRecordCapacity)
+    private var publishedMix = MixSettings(levels: VolumeLevels(master: 0.5),
+                                           softClipping: SettingsEngine.shared.isSoftClippingEnabled())
+    private var publishedRenderer: Unmanaged<SpatialRenderer>?
+    private var clearVoicesRequested = false
+    
+    // Render state, touched by the render thread only, or by teardown once callbacks have stopped
+    private struct Voice {
+        let request: VoiceRequest
+        var sourcePosition: Double = 0
+        /// Spatial mixer input bus when rendered through HRTF
+        var bus: Int?
+        var reportedStart = false
+    }
+    private let voices = UnsafeMutablePointer<Voice>.allocate(capacity: SoundManager.maxPolyphony)
+    private var voiceCount = 0
+    /// Events not yet handed back, kept while the handoff lock was busy
+    private let unpostedEvents = FixedRing<VoiceEvent>(capacity: 2 * SoundManager.voiceRecordCapacity)
+    private var renderMix = MixSettings(levels: VolumeLevels(master: 0.5),
+                                         softClipping: SettingsEngine.shared.isSoftClippingEnabled())
+    /// Kept alive by spatialRenderer, read without retaining it
+    private var renderRenderer: Unmanaged<SpatialRenderer>?
+    
+    // MARK: - Spatial Audio (guarded by routingLock)
+    private let routingLock = NSLock()
+    /// Strong reference keeping the renderer the render thread uses alive. Only replaced while the
+    /// output is stopped, or installed where there was none.
     private var spatialRenderer: SpatialRenderer?
     private var outputKind: OutputKind = .speakers
     private var spatialEnabled = SettingsEngine.shared.isSpatialAudioEnabled()
@@ -74,78 +172,41 @@ final class SoundManager {
         self?.refreshOutputKind()
     }
     
-    // MARK: - Volume Control
-    private var volumeLevels = VolumeLevels(master: 0.5)
-    private var softClippingEnabled = SettingsEngine.shared.isSoftClippingEnabled()
-    private let volumeLock = OSAllocatedUnfairLock()
-    
     // MARK: - Models
     final class PCMSound {
-        /// Interleaved stereo
-        let data: [Float]
+        /// Interleaved stereo, allocated once so the render thread reads it through a pointer
+        let samples: UnsafeBufferPointer<Float>
         let frameCount: Int
         /// Rate the samples were recorded at, nil when they already match the output
         let sampleRate: Double?
-        private var monoCache: [Float]?
+        private var monoCache: UnsafeBufferPointer<Float>?
         private let monoLock = NSLock()
         
         init(data: [Float], frameCount: Int, sampleRate: Double? = nil) {
-            self.data = data
+            let storage = UnsafeMutableBufferPointer<Float>.allocate(capacity: max(data.count, 1))
+            _ = storage.initialize(from: data)
+            self.samples = UnsafeBufferPointer(start: storage.baseAddress, count: data.count)
             self.frameCount = frameCount
             self.sampleRate = sampleRate
         }
         
-        /// Mono downmix fed to the spatial mixer, built on first use so it costs no memory while
-        /// spatial audio is off or playing through speakers
-        var mono: [Float] {
+        deinit {
+            samples.baseAddress.map { UnsafeMutablePointer(mutating: $0).deallocate() }
+            monoCache?.baseAddress.map { UnsafeMutablePointer(mutating: $0).deallocate() }
+        }
+        
+        /// Mono downmix fed to the spatial mixer, built on first use (never on the render thread)
+        /// so it costs no memory while spatial audio is off or playing through speakers
+        var mono: UnsafeBufferPointer<Float> {
             monoLock.lock()
             defer { monoLock.unlock() }
             if let monoCache { return monoCache }
-            let mono = SpatialMath.monoDownmix(interleavedStereo: data)
+            let downmix = SpatialMath.monoDownmix(interleavedStereo: Array(samples))
+            let storage = UnsafeMutableBufferPointer<Float>.allocate(capacity: max(downmix.count, 1))
+            _ = storage.initialize(from: downmix)
+            let mono = UnsafeBufferPointer(start: storage.baseAddress, count: downmix.count)
             monoCache = mono
             return mono
-        }
-    }
-    
-    final class ActiveSound {
-        let sound: PCMSound
-        /// Pitch as a playback rate, 1 plays the sound as recorded
-        let rate: Double
-        /// Source frames consumed per output frame: the pitch rate scaled by the ratio of the
-        /// sound's sample rate to the output's, so a 44.1 kHz pack is not sharp on a 48 kHz device
-        let step: Double
-        var sourcePosition: Double = 0
-        let latencyId: UUID?
-        var hasReportedPlayback: Bool = false
-        /// Stereo gains for the dry path, (1, 1) unless panned for speakers
-        let gains: (left: Float, right: Float)
-        /// Spatial mixer input bus and its mono source when rendered through HRTF
-        let bus: Int?
-        let mono: [Float]?
-        let source: VolumeLevels.Source
-        let position: SoundPosition?
-
-        init(sound: PCMSound, rate: Double, outputSampleRate: Double, latencyId: UUID?, gains: (left: Float, right: Float), bus: Int?, mono: [Float]?, source: VolumeLevels.Source, position: SoundPosition?) {
-            self.sound = sound
-            self.rate = rate
-            self.step = Self.step(rate: rate, soundSampleRate: sound.sampleRate, outputSampleRate: outputSampleRate)
-            self.latencyId = latencyId
-            self.gains = gains
-            self.bus = bus
-            self.mono = mono
-            self.source = source
-            self.position = position
-        }
-
-        var isFinished: Bool {
-            sourcePosition >= Double(sound.frameCount)
-        }
-
-        /// Matching rates return the pitch rate untouched, keeping the resampler's unity fast path exact
-        static func step(rate: Double, soundSampleRate: Double?, outputSampleRate: Double) -> Double {
-            guard let soundSampleRate, soundSampleRate > 0, outputSampleRate > 0,
-                  soundSampleRate != outputSampleRate else { return rate }
-            return rate * soundSampleRate / outputSampleRate
         }
     }
     
@@ -268,9 +329,9 @@ final class SoundManager {
 
     @objc private func handleSoftClippingChange() {
         let enabled = SettingsEngine.shared.isSoftClippingEnabled()
-        volumeLock.lock()
-        softClippingEnabled = enabled
-        volumeLock.unlock()
+        handoffLock.lock()
+        publishedMix.softClipping = enabled
+        handoffLock.unlock()
     }
     
     @objc private func handleDeviceListChange() {
@@ -309,10 +370,10 @@ final class SoundManager {
     @objc private func handleSpatialAudioChange() {
         let enabled = SettingsEngine.shared.isSpatialAudioEnabled()
         
-        activeSoundsLock.lock()
+        routingLock.lock()
         spatialEnabled = enabled
         let needsRenderer = enabled && spatialRenderer == nil
-        activeSoundsLock.unlock()
+        routingLock.unlock()
         
         // Disabling keeps the renderer so voices on it finish naturally, it costs nothing while idle
         if needsRenderer {
@@ -325,21 +386,25 @@ final class SoundManager {
         refreshOutputKind()
     }
     
-    /// Creates the spatial renderer for the current format when spatial audio is on, drops it otherwise
+    /// Creates the spatial renderer for the current format when spatial audio is on, drops it otherwise.
+    /// Only called while no output unit renders (at startup, and in reinit after the old unit is
+    /// disposed and the voices reset), so the old renderer can go right away.
     private func rebuildSpatialRenderer() {
-        activeSoundsLock.lock()
+        routingLock.lock()
         let enabled = spatialEnabled
-        activeSoundsLock.unlock()
+        routingLock.unlock()
         
         // Built outside the lock, AU setup is slow
         let renderer = enabled ? SpatialRenderer.make(sampleRate: sampleRate, maxFrames: Int(framesPerBuffer)) : nil
         
-        activeSoundsLock.lock()
+        handoffLock.lock()
+        publishedRenderer = renderer.map { Unmanaged.passUnretained($0) }
+        handoffLock.unlock()
+        renderRenderer = renderer.map { Unmanaged.passUnretained($0) }
+        
+        routingLock.lock()
         spatialRenderer = renderer
-        // A play() racing the reinit can take a bus on the old renderer after activeSounds was cleared,
-        // its index means nothing on the new one
-        activeSounds.removeAll { $0.bus != nil }
-        activeSoundsLock.unlock()
+        routingLock.unlock()
     }
     
     /// Builds the renderer off the main thread to keep slow AU setup out of UI work
@@ -360,11 +425,20 @@ final class SoundManager {
             defer { self.queueStateLock.unlock() }
             guard self.outputGeneration == generation else { return } // reinit built its own
             
-            self.activeSoundsLock.lock()
-            if self.spatialEnabled && self.spatialRenderer == nil {
+            self.routingLock.lock()
+            let install = self.spatialEnabled && self.spatialRenderer == nil
+            if install {
+                // Holds it until the next rebuild, which runs with the output stopped
                 self.spatialRenderer = renderer
             }
-            self.activeSoundsLock.unlock()
+            self.routingLock.unlock()
+            
+            // The render thread takes it on its next handoff
+            if install {
+                self.handoffLock.lock()
+                self.publishedRenderer = Unmanaged.passUnretained(renderer)
+                self.handoffLock.unlock()
+            }
         }
     }
     
@@ -374,9 +448,9 @@ final class SoundManager {
         outputKindMonitor.update(deviceID: deviceID)
         let kind = deviceID.map { HeadphoneDetector.shared.outputKind(for: $0) } ?? .speakers
         
-        activeSoundsLock.lock()
+        routingLock.lock()
         outputKind = kind
-        activeSoundsLock.unlock()
+        routingLock.unlock()
         
         Logger.audio.info("Spatial output kind: \(String(describing: kind))")
     }
@@ -389,9 +463,9 @@ final class SoundManager {
             mouse: SettingsEngine.shared.getMouseVolume()
         )
         
-        volumeLock.lock()
-        volumeLevels = newLevels
-        volumeLock.unlock()
+        handoffLock.lock()
+        publishedMix.levels = newLevels
+        handoffLock.unlock()
         
         if postNotification {
             NotificationCenter.default.post(name: .volumeDidChange, object: nil)
@@ -450,18 +524,40 @@ final class SoundManager {
         Logger.audio.info("Audio output reinitialized with buffer size: \(newBufferSize) frames")
     }
 
-    func stopPlayback(preservingLatestSound: Bool, stopOutput: () -> Void) -> ActiveSound? {
+    /// Drops every voice around `stopOutput`, which must leave no render callback running (it
+    /// stops or disposes the unit). Returns the newest voice's record when asked, to restart it.
+    func stopPlayback(preservingLatestSound: Bool, stopOutput: () -> Void) -> VoiceRecord? {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
-        // A render callback can still run while the unit stops. Detach voices
-        // first so it cannot consume the one we intend to retain.
-        activeSoundsLock.lock()
-        let latestSound = preservingLatestSound ? activeSounds.last : nil
-        activeSounds.removeAll()
-        activeSoundsLock.unlock()
-        // Never hold the callback's lock across synchronous CoreAudio teardown.
+        collectVoiceEvents()
+        // The records belong to this side, so the render thread cannot consume the one retained
+        let latestSound = preservingLatestSound
+            ? voiceRecords.compactMap { $0 }.max { $0.sequence < $1.sequence }
+            : nil
+        // Callbacks that still run while the unit stops play silence once they see this
+        handoffLock.lock()
+        clearVoicesRequested = true
+        pendingVoices.removeAll()
+        handoffLock.unlock()
+        // Never hold the handoff lock across synchronous CoreAudio teardown
         stopOutput()
+        resetVoices()
         return latestSound
+    }
+    
+    /// Forgets every voice, record and event. Only while no render callback can run.
+    private func resetVoices() {
+        handoffLock.lock()
+        clearVoicesRequested = false
+        pendingVoices.removeAll()
+        voiceEvents.removeAll()
+        handoffLock.unlock()
+        dropAllVoices()
+        unpostedEvents.removeAll()
+        for record in voiceRecords.indices {
+            voiceRecords[record] = nil
+        }
+        freeVoiceRecords = Array((0..<Self.voiceRecordCapacity).reversed())
     }
     
     /// Reinitializes the audio system after wake from sleep.
@@ -479,6 +575,7 @@ final class SoundManager {
             Self.dispose(unit)
         }
         restoreDeviceBufferSize()
+        voices.deallocate()
     }
     
     /// Stops and releases an output unit. Stop returns once its render callback can no longer run.
@@ -521,9 +618,8 @@ final class SoundManager {
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
 
-        activeSoundsLock.lock()
-        let isEmpty = activeSounds.isEmpty
-        activeSoundsLock.unlock()
+        collectVoiceEvents()
+        let isEmpty = outstandingVoiceRecords == 0
         
         queueStateLock.lock()
         let isRunning = isOutputRunning
@@ -964,13 +1060,15 @@ final class SoundManager {
     
     // MARK: - Audio Callback
     private let renderCallback: AURenderCallback = { userData, _, _, _, frameCount, ioData in
-        let manager = Unmanaged<SoundManager>.fromOpaque(userData).takeUnretainedValue()
-        manager.fillOutput(ioData, frameCount: Int(frameCount))
+        // The unit never outlives the manager, so the callback borrows it without retaining
+        Unmanaged<SoundManager>.fromOpaque(userData)._withUnsafeGuaranteedRef {
+            $0.fillOutput(ioData, frameCount: Int(frameCount))
+        }
         return noErr
     }
     
-    /// Fills one IO cycle. Runs on the device's realtime thread: no logging, no allocation
-    /// beyond what rendering already does, no lifecycle lock.
+    /// Fills one IO cycle. Runs on the device's realtime thread: no logging, no allocation, no
+    /// lock it would wait for.
     ///
     /// The device decides how many frames a cycle asks for, which need not match its configured
     /// buffer size, so the cycle is rendered in blocks no larger than framesPerBuffer, the size
@@ -1010,74 +1108,182 @@ final class SoundManager {
         }
     }
 
-    /// Renders interleaved stereo PCM into the block the device is about to play.
+    /// Renders interleaved stereo PCM into the block the device is about to play. Realtime safe:
+    /// it only tries the handoff lock, and everything it touches was allocated beforehand.
     func renderSamples(into outputBuffer: UnsafeMutablePointer<Float>, frameCount: Int) {
-        activeSoundsLock.lock()
+        exchangeWithProducers()
         
-        // A renderer built for smaller buffers can't hold this block, its voices play dry instead
-        let renderer = spatialRenderer.flatMap { $0.maxFrames >= frameCount ? $0 : nil }
-        
-        if activeSounds.isEmpty && (renderer?.isIdle ?? true) {
-            // No active sounds or spatial tails, output silence and return early.
-            // Always clear, the device hands over the buffer with whatever it held before
-            activeSoundsLock.unlock()
-            memset(outputBuffer, 0, frameCount * Int(channelCount) * MemoryLayout<Float>.size)
-            return
-        }
-        
-        // Zero out buffer
+        // Always clear, the device hands over the buffer with whatever it held before
         memset(outputBuffer, 0, frameCount * Int(channelCount) * MemoryLayout<Float>.size)
         
-        volumeLock.lock()
-        let currentLevels = volumeLevels
-        let softClippingEnabled = self.softClippingEnabled
-        volumeLock.unlock()
-        
-        renderer?.beginBlock(frames: frameCount)
-        
-        for sound in activeSounds {
-            let currentVolume = currentLevels.gain(for: sound.source)
-            // Report playback started on first render
-            if ENABLE_LATENCY_MEASUREMENT && !sound.hasReportedPlayback {
-                sound.hasReportedPlayback = true
-                recordLatencyCheckpoint(sound.latencyId, point: .playbackStarted)
-                completeLatencyMeasurement(sound.latencyId)
+        if let renderer = renderRenderer {
+            renderer._withUnsafeGuaranteedRef {
+                mixVoices(into: outputBuffer, frameCount: frameCount, renderer: $0)
             }
-            
-            if let bus = sound.bus, let mono = sound.mono, let renderer {
-                // Apply the source level before spatial mixing; master scales the shared output
-                let sourceGain = currentLevels.sourceGain(for: sound.source)
-                _ = mono.withUnsafeBufferPointer { pcm in
-                    Resampler.mix(
-                        source: pcm, channels: 1, frameCount: sound.sound.frameCount,
-                        position: &sound.sourcePosition, rate: sound.step,
-                        into: renderer.busInput(bus), outChannels: 1, outFrames: frameCount,
-                        gains: (sourceGain, sourceGain)
-                    )
-                }
-                if sound.isFinished {
-                    renderer.releaseBus(bus)
-                }
-            } else {
-                _ = sound.sound.data.withUnsafeBufferPointer { pcm in
-                    Resampler.mix(
-                        source: pcm, channels: Int(channelCount), frameCount: sound.sound.frameCount,
-                        position: &sound.sourcePosition, rate: sound.step,
-                        into: outputBuffer, outChannels: Int(channelCount), outFrames: frameCount,
-                        gains: (sound.gains.left * currentVolume, sound.gains.right * currentVolume)
-                    )
+        } else {
+            mixVoices(into: outputBuffer, frameCount: frameCount, renderer: nil)
+        }
+        
+        // Sanitize the final mix, with optional soft clipping of finite peaks.
+        OutputLimiter.apply(to: outputBuffer, sampleCount: frameCount * Int(channelCount),
+                            softClippingEnabled: renderMix.softClipping)
+    }
+    
+    /// Render thread side of the handoff: new voices, mix settings and renderer in, events out.
+    /// When a producer holds the lock this block goes ahead with what it already has.
+    private func exchangeWithProducers() {
+        guard handoffLock.lockIfAvailable() else { return }
+        if clearVoicesRequested {
+            clearVoicesRequested = false
+            // Teardown resets the records once callbacks stop, these need no events
+            dropAllVoices()
+            unpostedEvents.removeAll()
+        }
+        if publishedRenderer?.toOpaque() != renderRenderer?.toOpaque() {
+            // Buses belong to the renderer that handed them out, its voices continue dry
+            for index in 0..<voiceCount {
+                voices[index].bus = nil
+            }
+            renderRenderer = publishedRenderer
+        }
+        renderMix = publishedMix
+        while let request = pendingVoices.pop() {
+            admit(request)
+        }
+        // Fits: records bound the events, and producers empty the ring before admitting more
+        while let event = unpostedEvents.pop() {
+            voiceEvents.push(event)
+        }
+        handoffLock.unlock()
+    }
+    
+    /// Appends a voice, taking the oldest one's place when every slot is playing
+    private func admit(_ request: VoiceRequest) {
+        if voiceCount == Self.maxPolyphony {
+            finishVoice(at: 0)
+        }
+        var voice = Voice(request: request)
+        if request.mono != nil, let position = request.position, let renderer = renderRenderer {
+            // Without a free bus the voice takes its speaker pan
+            voice.bus = renderer._withUnsafeGuaranteedRef { $0.acquireBus(position: position) }
+        }
+        (voices + voiceCount).initialize(to: voice)
+        voiceCount += 1
+    }
+    
+    /// Removes a voice keeping the rest in admission order, and reports it ended
+    private func finishVoice(at index: Int) {
+        if let bus = voices[index].bus, let renderer = renderRenderer {
+            renderer._withUnsafeGuaranteedRef { $0.releaseBus(bus) }
+        }
+        unpostedEvents.push(.finished(record: voices[index].request.record))
+        for slot in index..<(voiceCount - 1) {
+            voices[slot] = voices[slot + 1]
+        }
+        voiceCount -= 1
+    }
+    
+    private func dropAllVoices() {
+        if let renderer = renderRenderer {
+            for index in 0..<voiceCount {
+                if let bus = voices[index].bus {
+                    renderer._withUnsafeGuaranteedRef { $0.releaseBus(bus) }
                 }
             }
         }
+        voiceCount = 0
+    }
+    
+    private func mixVoices(into outputBuffer: UnsafeMutablePointer<Float>, frameCount: Int, renderer: SpatialRenderer?) {
+        // A renderer built for smaller buffers can't hold this block, its voices play dry instead
+        let blockRenderer = renderer.flatMap { $0.maxFrames >= frameCount ? $0 : nil }
+        // No voices and no spatial tails, the cleared buffer is the output
+        guard voiceCount > 0 || !(blockRenderer?.isIdle ?? true) else { return }
         
-        renderer?.render(frames: frameCount, into: outputBuffer, gain: currentLevels.master * SpatialRenderer.calibrationGain)
+        let levels = renderMix.levels
+        let channels = Int(channelCount)
+        blockRenderer?.beginBlock(frames: frameCount)
         
-        activeSounds.removeAll(where: { $0.isFinished })
+        var index = 0
+        while index < voiceCount {
+            let voice = voices + index
+            let request = voice.pointee.request
+            // Report playback started on first render, the producer side completes the measurement
+            if ENABLE_LATENCY_MEASUREMENT && !voice.pointee.reportedStart {
+                voice.pointee.reportedStart = true
+                unpostedEvents.push(.started(record: request.record, at: CFAbsoluteTimeGetCurrent()))
+            }
+            
+            if let bus = voice.pointee.bus, let mono = request.mono, let blockRenderer {
+                // Apply the source level before spatial mixing; master scales the shared output
+                let sourceGain = levels.sourceGain(for: request.source)
+                _ = Resampler.mix(
+                    source: mono, channels: 1, frameCount: request.frameCount,
+                    position: &voice.pointee.sourcePosition, rate: request.step,
+                    into: blockRenderer.busInput(bus), outChannels: 1, outFrames: frameCount,
+                    gains: (sourceGain, sourceGain)
+                )
+            } else {
+                let gain = levels.gain(for: request.source)
+                _ = Resampler.mix(
+                    source: request.samples, channels: channels, frameCount: request.frameCount,
+                    position: &voice.pointee.sourcePosition, rate: request.step,
+                    into: outputBuffer, outChannels: channels, outFrames: frameCount,
+                    gains: (request.gains.left * gain, request.gains.right * gain)
+                )
+            }
+            
+            if voice.pointee.sourcePosition >= Double(request.frameCount) {
+                finishVoice(at: index)
+            } else {
+                index += 1
+            }
+        }
         
-        activeSoundsLock.unlock()
-        
-        // Sanitize the final mix, with optional soft clipping of finite peaks.
-        OutputLimiter.apply(to: outputBuffer, sampleCount: frameCount * Int(channelCount), softClippingEnabled: softClippingEnabled)
+        blockRenderer?.render(frames: frameCount, into: outputBuffer, gain: levels.master * SpatialRenderer.calibrationGain)
+    }
+    
+    /// Takes the render thread's events: completes latency measurements and frees the records of
+    /// voices that ended. Caller holds audioLifecycleLock.
+    private func collectVoiceEvents() {
+        while true {
+            handoffLock.lock()
+            let event = voiceEvents.pop()
+            handoffLock.unlock()
+            guard let event else { return }
+            switch event {
+            case let .started(record, time):
+                if ENABLE_LATENCY_MEASUREMENT, let latencyId = voiceRecords[record]?.latencyId {
+                    recordLatencyCheckpoint(latencyId, point: .playbackStarted, at: time)
+                    completeLatencyMeasurement(latencyId)
+                }
+            case let .finished(record):
+                if voiceRecords[record] != nil {
+                    voiceRecords[record] = nil
+                    freeVoiceRecords.append(record)
+                }
+            }
+        }
+    }
+    
+    /// Voices admitted and not yet reported ended. Caller holds audioLifecycleLock.
+    private var outstandingVoiceRecords: Int {
+        Self.voiceRecordCapacity - freeVoiceRecords.count
+    }
+    
+    /// Voices still playing or waiting to, as far as the render thread has reported
+    var outstandingVoiceCount: Int {
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+        collectVoiceEvents()
+        return outstandingVoiceRecords
+    }
+    
+    /// Holds the handoff lock as a producer in the middle of publishing would, for tests
+    func withHandoffLockHeld(_ body: () -> Void) {
+        handoffLock.lock()
+        defer { handoffLock.unlock() }
+        body()
     }
     
     private func schedulePlaybackProgressCheck() {
@@ -1085,9 +1291,10 @@ final class SoundManager {
         let generation = outputGeneration
         let expectedRunning = isReady && isOutputRunning
         queueStateLock.unlock()
-        activeSoundsLock.lock()
-        let hasPendingSounds = !activeSounds.isEmpty
-        activeSoundsLock.unlock()
+        audioLifecycleLock.lock()
+        collectVoiceEvents()
+        let hasPendingSounds = outstandingVoiceRecords > 0
+        audioLifecycleLock.unlock()
         guard expectedRunning && hasPendingSounds,
               let probe = playbackRecovery.beginProbe(generation: generation, now: ProcessInfo.processInfo.systemUptime)
         else { return }
@@ -1105,9 +1312,8 @@ final class SoundManager {
         let expectedRunning = isReady && isOutputRunning && outputUnit != nil
         let unit = outputUnit
         queueStateLock.unlock()
-        activeSoundsLock.lock()
-        let pendingCount = activeSounds.count
-        activeSoundsLock.unlock()
+        collectVoiceEvents()
+        let pendingCount = outstandingVoiceRecords
 
         // A disconnected selected device must not cause fallback to a different output.
         let deviceAvailable = expectedRunning && pendingCount > 0 && getPreferredOutputDeviceID() != nil
@@ -1186,30 +1392,43 @@ final class SoundManager {
     /// Creates a voice with a random pitch offset in [-variation, +variation] and starts it on the next callback
     func enqueue(_ pcmSound: PCMSound, pitchVariation: Float, latencyId: UUID?, position: SoundPosition?, source: VolumeLevels.Source,
                          playbackRate: Double? = nil) {
-        // Output replacement also rebuilds spatial routing. Serialize voice admission
-        // with it so a request cannot retain a bus from the replaced renderer.
+        // Producers are serialised here, the handoff has a single writer at a time. Output
+        // replacement also rebuilds spatial routing and resets the voices under this lock.
         audioLifecycleLock.lock()
         defer { audioLifecycleLock.unlock() }
         let pitchOffset: Float = pitchVariation > 0.0 ? Float.random(in: -pitchVariation...pitchVariation) : 0.0
         // Semitones to playback rate
         let rate = playbackRate ?? (pitchOffset == 0.0 ? 1.0 : Double(pow(2.0, pitchOffset / 12.0)))
 
-        // The mono downmix is only needed on the HRTF path, build it outside the lock the audio thread takes
-        activeSoundsLock.lock()
-        let wantsMono = position != nil && spatialEnabled && outputKind == .headphones
-        activeSoundsLock.unlock()
-        let mono = wantsMono ? pcmSound.mono : nil
-
-        activeSoundsLock.lock()
-        let renderer = spatialRenderer
-        // Without a mono source (settings changed in between) the voice takes the speaker pan
-        let route = SpatialMath.route(position: position, spatialEnabled: spatialEnabled, outputKind: outputKind) {
-            mono == nil ? nil : renderer?.acquireBus(position: $0)
+        // Ended voices give their records back first
+        collectVoiceEvents()
+        guard let record = freeVoiceRecords.popLast() else {
+            Logger.audio.warning("Playback dropped: \(Self.voiceRecordCapacity) voices are waiting on the output")
+            return
         }
-        activeSounds.append(ActiveSound(sound: pcmSound, rate: rate, outputSampleRate: sampleRate, latencyId: latencyId,
-                                        gains: route.gains, bus: route.bus, mono: route.bus == nil ? nil : mono,
-                                        source: source, position: position))
-        activeSoundsLock.unlock()
+        voiceSequence &+= 1
+        voiceRecords[record] = VoiceRecord(sound: pcmSound, rate: rate, latencyId: latencyId, source: source,
+                                           position: position, sequence: voiceSequence)
+
+        routingLock.lock()
+        let enabled = spatialEnabled
+        let kind = outputKind
+        let hasRenderer = spatialRenderer != nil
+        routingLock.unlock()
+        // The render thread claims a bus, a voice it cannot place there plays with the speaker pan
+        let pan = SpatialMath.route(position: position, spatialEnabled: enabled, outputKind: kind) { _ in nil }
+        let wantsSpatial = position != nil && enabled && kind == .headphones && hasRenderer
+        // The mono downmix is built here, never on the render thread
+        let mono = wantsSpatial ? pcmSound.mono : nil
+
+        let request = VoiceRequest(
+            record: record, samples: pcmSound.samples, mono: mono, frameCount: pcmSound.frameCount,
+            step: VoiceRequest.step(rate: rate, soundSampleRate: pcmSound.sampleRate, outputSampleRate: sampleRate),
+            gains: pan.gains, source: source, position: position)
+        handoffLock.lock()
+        // Always room: the ring holds as many requests as there are records
+        pendingVoices.push(request)
+        handoffLock.unlock()
         schedulePlaybackProgressCheck()
     }
     
@@ -1306,9 +1525,9 @@ final class SoundManager {
             return
         }
         
-        activeSoundsLock.lock()
+        routingLock.lock()
         let enabled = spatialEnabled
-        activeSoundsLock.unlock()
+        routingLock.unlock()
 
         let position = enabled ? location.map {
             SpatialMath.mousePosition(location: $0, displayBounds: SpatialMath.desktopBounds(activeDisplayBounds()),

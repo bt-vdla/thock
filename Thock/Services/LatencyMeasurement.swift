@@ -60,10 +60,12 @@ class LatencyTracker {
     /// - Parameters:
     ///   - id: The measurement session UUID
     ///   - point: The checkpoint being recorded
-    func checkpoint(_ id: UUID?, point: LatencyPoint) {
+    ///   - time: When it happened, now when nil (the render thread stamps playback start itself,
+    ///     it is recorded later off that thread)
+    func checkpoint(_ id: UUID?, point: LatencyPoint, at time: CFAbsoluteTime? = nil) {
         guard ENABLE_LATENCY_MEASUREMENT, let id = id else { return }
         
-        let timestamp = CFAbsoluteTimeGetCurrent()
+        let timestamp = time ?? CFAbsoluteTimeGetCurrent()
         
         queue.async { [weak self] in
             self?.measurements[id]?.checkpoints[point] = timestamp
@@ -142,8 +144,8 @@ func startLatencyMeasurement() -> UUID? {
 
 /// Record a latency checkpoint (no-op if disabled)
 @inline(__always)
-func recordLatencyCheckpoint(_ id: UUID?, point: LatencyPoint) {
-    LatencyTracker.shared.checkpoint(id, point: point)
+func recordLatencyCheckpoint(_ id: UUID?, point: LatencyPoint, at time: CFAbsoluteTime? = nil) {
+    LatencyTracker.shared.checkpoint(id, point: point, at: time)
 }
 
 /// Complete latency measurement and log results (no-op if disabled)

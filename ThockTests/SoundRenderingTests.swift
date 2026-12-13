@@ -25,7 +25,7 @@ struct SoundRenderingTests {
     }
 
     @Test func stepScalesThePitchRateBySampleRateRatio() {
-        typealias Voice = SoundManager.ActiveSound
+        typealias Voice = SoundManager.VoiceRequest
         #expect(Voice.step(rate: 1, soundSampleRate: 48000, outputSampleRate: 48000) == 1)
         #expect(Voice.step(rate: 1.25, soundSampleRate: 44100, outputSampleRate: 44100) == 1.25)
         #expect(Voice.step(rate: 1.1, soundSampleRate: nil, outputSampleRate: 48000) == 1.1)
@@ -91,7 +91,102 @@ struct SoundRenderingTests {
         #expect(retained.source == .mouse)
         #expect(retained.position == position)
         #expect(retained.latencyId == latencyID)
-        #expect(retained.sourcePosition == 0)
+        #expect(manager.outstandingVoiceCount == 0, "Teardown forgets every voice")
+
+        // The reset manager takes new voices again
+        let next = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 16), frameCount: 8)
+        manager.enqueue(next, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        output.withUnsafeMutableBufferPointer {
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+        }
+        #expect(output.prefix(16).allSatisfy { $0 != 0 })
+    }
+
+    @Test func aBusyHandoffDelaysANewVoiceByOneBlockWithoutDroppingIt() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let first = SoundManager.PCMSound(data: Array(repeating: 0.25, count: 2000), frameCount: 1000)
+        let second = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 2000), frameCount: 1000)
+        var output = [Float](repeating: 0, count: 64)
+        func render() -> Float {
+            output.withUnsafeMutableBufferPointer {
+                manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+            }
+            return output[0]
+        }
+
+        manager.enqueue(first, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        let firstAlone = render()
+        #expect(firstAlone > 0)
+
+        manager.enqueue(second, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        // A producer holds the handoff: the render thread does not wait, it keeps its voices
+        var blocked: Float = 0
+        manager.withHandoffLockHeld { blocked = render() }
+        #expect(blocked == firstAlone, "The block renders without the voice it could not pick up")
+
+        // The next block picks the voice up
+        #expect(abs(render() - firstAlone * 3) < 0.000001)
+    }
+
+    @Test func aVoicePastMaxPolyphonyTakesTheOldestVoicesPlace() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let oldest = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 2000), frameCount: 1000)
+        let quiet = SoundManager.PCMSound(data: Array(repeating: 0.001, count: 2000), frameCount: 1000)
+        manager.enqueue(oldest, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        for _ in 1..<SoundManager.maxPolyphony {
+            manager.enqueue(quiet, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        }
+        var output = [Float](repeating: 0, count: 64)
+        output.withUnsafeMutableBufferPointer {
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+        }
+        let full = output[0]
+        let gain = full / (0.5 + 0.001 * Float(SoundManager.maxPolyphony - 1))
+        #expect(gain > 0)
+
+        manager.enqueue(quiet, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        output.withUnsafeMutableBufferPointer {
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+        }
+        let expected = 0.001 * Float(SoundManager.maxPolyphony) * gain
+        #expect(abs(output[0] - expected) < 0.00001, "The oldest voice stopped, the new one plays")
+        #expect(manager.outstandingVoiceCount == SoundManager.maxPolyphony)
+    }
+
+    @Test func endedVoicesGiveTheirRecordsBack() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let short = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 16), frameCount: 8)
+        for _ in 0..<3 {
+            manager.enqueue(short, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        }
+        #expect(manager.outstandingVoiceCount == 3)
+
+        var output = [Float](repeating: 0, count: 64)
+        output.withUnsafeMutableBufferPointer {
+            // The voices end in the first block and are reported on the next handoff
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+        }
+        #expect(manager.outstandingVoiceCount == 0)
+    }
+
+    @Test func voicesBeyondTheRecordsAreDroppedUntilTheOutputCatchesUp() {
+        let manager = SoundManager(audioOutputEnabled: false)
+        let short = SoundManager.PCMSound(data: Array(repeating: 0.5, count: 16), frameCount: 8)
+        // Nothing renders, as when the output stopped calling back
+        for _ in 0...SoundManager.voiceRecordCapacity {
+            manager.enqueue(short, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        }
+        #expect(manager.outstandingVoiceCount == SoundManager.voiceRecordCapacity)
+
+        var output = [Float](repeating: 0, count: 64)
+        output.withUnsafeMutableBufferPointer {
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+            manager.renderSamples(into: $0.baseAddress!, frameCount: 32)
+        }
+        #expect(manager.outstandingVoiceCount == 0)
+        manager.enqueue(short, pitchVariation: 0, latencyId: nil, position: nil, source: .keyboard)
+        #expect(manager.outstandingVoiceCount == 1)
     }
     /// Runs one IO cycle through fillOutput with a single buffer of the given layout
     private func renderCycle(_ manager: SoundManager, frames: Int, bufferFrames: Int? = nil,

@@ -4,9 +4,9 @@ import Accelerate
 import OSLog
 
 /// Renders positioned voices through Apple's AUSpatialMixer for headphone output.
-/// Created and destroyed while the audio queue is not rendering. acquireBus/releaseBus are called
-/// under the owner's lock, never concurrently with render. beginBlock, busInput writes and render
-/// run in that order on the audio callback.
+/// Created and destroyed while the output unit is not rendering, then handed to the render thread,
+/// which alone calls acquireBus, releaseBus, beginBlock, busInput and render (in that order within
+/// a block). None of them lock or allocate: the bus bookkeeping lives in storage allocated here.
 final class SpatialRenderer {
     static let busCount = 32
     /// How long a released bus keeps rendering silence so its HRTF filter tail and the mixer's
@@ -30,8 +30,8 @@ final class SpatialRenderer {
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
     private let outputList: UnsafeMutableAudioBufferListPointer
-    private var inUse = [Bool](repeating: false, count: busCount)
-    private var tail = [Int](repeating: 0, count: busCount)
+    private let inUse: UnsafeMutablePointer<Bool>
+    private let tail: UnsafeMutablePointer<Int>
     private var activeCount = 0
     private var tailingCount = 0
     private var sampleTime: Float64 = 0
@@ -74,6 +74,10 @@ final class SpatialRenderer {
         right = .allocate(capacity: maxFrames)
         right.initialize(repeating: 0, count: maxFrames)
         outputList = AudioBufferList.allocate(maximumBuffers: 2)
+        inUse = .allocate(capacity: Self.busCount)
+        inUse.initialize(repeating: false, count: Self.busCount)
+        tail = .allocate(capacity: Self.busCount)
+        tail.initialize(repeating: 0, count: Self.busCount)
     }
 
     deinit {
@@ -85,6 +89,8 @@ final class SpatialRenderer {
         left.deallocate()
         right.deallocate()
         free(outputList.unsafeMutablePointer)
+        inUse.deallocate()
+        tail.deallocate()
     }
 
     private func configure(sampleRate: Double, algorithm: AUSpatializationAlgorithm) -> Bool {
@@ -173,7 +179,12 @@ final class SpatialRenderer {
 
     /// Claims a free bus at the given position, nil when all buses are busy or tailing
     func acquireBus(position: SoundPosition) -> Int? {
-        guard let bus = (0..<Self.busCount).first(where: { !inUse[$0] && tail[$0] == 0 }) else { return nil }
+        var free: Int?
+        for bus in 0..<Self.busCount where !inUse[bus] && tail[bus] == 0 {
+            free = bus
+            break
+        }
+        guard let bus = free else { return nil }
 
         setParameter(AudioUnitParameterID(k3DMixerParam_Azimuth), bus: bus, value: position.azimuth)
         setParameter(AudioUnitParameterID(k3DMixerParam_Elevation), bus: bus, value: position.elevation)
@@ -186,7 +197,7 @@ final class SpatialRenderer {
 
     /// Returns a bus to the pool once its HRTF tail has rendered out
     func releaseBus(_ bus: Int) {
-        guard inUse[bus] else { return }
+        guard bus >= 0, bus < Self.busCount, inUse[bus] else { return }
         inUse[bus] = false
         activeCount -= 1
         // The rest of the current block still carries this voice, the tail starts after it
