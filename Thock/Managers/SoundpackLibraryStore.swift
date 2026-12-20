@@ -21,8 +21,16 @@ final class SoundpackLibraryStore: ObservableObject {
     @Published private(set) var currentKeyboardId: UUID?
     @Published private(set) var currentMouseId: UUID?
     @Published private(set) var isImporting = false
+    /// How far the running import is, nil when none is running
+    @Published private(set) var importProgress: ImportProgress?
     /// A localized message for the last action that failed, cleared by the UI
     @Published var lastError: String?
+
+    struct ImportProgress: Equatable {
+        /// Packs finished so far
+        let completed: Int
+        let total: Int
+    }
 
     // MARK: - Side Effects
 
@@ -101,6 +109,11 @@ final class SoundpackLibraryStore: ObservableObject {
 
     func item(id: UUID) -> SoundpackLibraryItem? {
         items.first { $0.id == id }
+    }
+
+    /// The licence from the pack's config.json, nil when the pack is no longer installed
+    func license(for item: SoundpackLibraryItem) -> License? {
+        configs[item.id]?.license
     }
 
     func isCurrent(_ item: SoundpackLibraryItem) -> Bool {
@@ -233,9 +246,13 @@ final class SoundpackLibraryStore: ObservableObject {
     @discardableResult
     func importPacks(from urls: [URL], force: Bool = false) async -> [Result<SoundpackImportResult, Error>] {
         isImporting = true
-        defer { isImporting = false }
+        defer {
+            isImporting = false
+            importProgress = nil
+        }
         var results: [Result<SoundpackImportResult, Error>] = []
-        for url in urls {
+        for (index, url) in urls.enumerated() {
+            importProgress = ImportProgress(completed: index, total: urls.count)
             do {
                 results.append(.success(try await importer.importInBackground(from: url, force: force)))
             } catch {

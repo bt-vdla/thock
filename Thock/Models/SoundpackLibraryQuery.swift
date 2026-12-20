@@ -71,15 +71,18 @@ struct SoundpackLibraryQuery: Equatable {
     /// Settings shows hidden packs so they can be unhidden; the menu does not
     var includeHidden = true
     var sort: Sort = .name
+    /// Only hidden packs, so settings can list what is hidden from the menu
+    var hiddenOnly = false
 
     var isFiltering: Bool {
-        !searchTerms.isEmpty || category != .all || source != nil || favoritesOnly || !includeHidden
+        !searchTerms.isEmpty || category != .all || source != nil || favoritesOnly || !includeHidden || hiddenOnly
     }
 
     func apply(to items: [SoundpackLibraryItem]) -> [SoundpackLibraryItem] {
         let terms = searchTerms
         let filtered = items.filter { item in
             if !includeHidden && item.isHidden { return false }
+            if hiddenOnly && !item.isHidden { return false }
             if favoritesOnly && !item.isFavorite { return false }
             if let source, item.source != source { return false }
             switch category {

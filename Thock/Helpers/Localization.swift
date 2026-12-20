@@ -3152,4 +3152,998 @@ struct L10n {
         case .polish: return "Usuń"
         }
     }
+
+    // MARK: - Soundpack Library
+
+    static var soundpackLibrary: String {
+        switch lang {
+        case .english: return "Library"
+        case .spanish: return "Biblioteca"
+        case .french: return "Bibliothèque"
+        case .chinese: return "资源库"
+        case .japanese: return "ライブラリ"
+        case .german: return "Bibliothek"
+        case .vietnamese: return "Thư viện"
+        case .italian: return "Libreria"
+        case .portuguese: return "Biblioteca"
+        case .russian: return "Библиотека"
+        case .polish: return "Biblioteka"
+        }
+    }
+
+    static var soundpackGetMore: String {
+        switch lang {
+        case .english: return "Get more"
+        case .spanish: return "Conseguir más"
+        case .french: return "Obtenir plus"
+        case .chinese: return "获取更多"
+        case .japanese: return "さらに入手"
+        case .german: return "Mehr laden"
+        case .vietnamese: return "Tải thêm"
+        case .italian: return "Scarica altri"
+        case .portuguese: return "Obter mais"
+        case .russian: return "Загрузить ещё"
+        case .polish: return "Pobierz więcej"
+        }
+    }
+
+    static var soundpackSearch: String {
+        switch lang {
+        case .english: return "Search soundpacks"
+        case .spanish: return "Buscar paquetes de sonido"
+        case .french: return "Rechercher des packs de sons"
+        case .chinese: return "搜索音效包"
+        case .japanese: return "サウンドパックを検索"
+        case .german: return "Soundpakete durchsuchen"
+        case .vietnamese: return "Tìm gói âm thanh"
+        case .italian: return "Cerca pacchetti audio"
+        case .portuguese: return "Pesquisar pacotes de som"
+        case .russian: return "Поиск звуковых наборов"
+        case .polish: return "Szukaj pakietów dźwięków"
+        }
+    }
+
+    static var soundpackClearSearch: String {
+        switch lang {
+        case .english: return "Clear search"
+        case .spanish: return "Borrar búsqueda"
+        case .french: return "Effacer la recherche"
+        case .chinese: return "清除搜索"
+        case .japanese: return "検索をクリア"
+        case .german: return "Suche löschen"
+        case .vietnamese: return "Xóa tìm kiếm"
+        case .italian: return "Cancella ricerca"
+        case .portuguese: return "Limpar pesquisa"
+        case .russian: return "Очистить поиск"
+        case .polish: return "Wyczyść wyszukiwanie"
+        }
+    }
+
+    static var soundpackFilter: String {
+        switch lang {
+        case .english: return "Filter"
+        case .spanish: return "Filtrar"
+        case .french: return "Filtrer"
+        case .chinese: return "筛选"
+        case .japanese: return "フィルタ"
+        case .german: return "Filtern"
+        case .vietnamese: return "Lọc"
+        case .italian: return "Filtra"
+        case .portuguese: return "Filtrar"
+        case .russian: return "Фильтр"
+        case .polish: return "Filtruj"
+        }
+    }
+
+    static var soundpackFilterAll: String {
+        switch lang {
+        case .english: return "All"
+        case .spanish: return "Todos"
+        case .french: return "Tous"
+        case .chinese: return "全部"
+        case .japanese: return "すべて"
+        case .german: return "Alle"
+        case .vietnamese: return "Tất cả"
+        case .italian: return "Tutti"
+        case .portuguese: return "Todos"
+        case .russian: return "Все"
+        case .polish: return "Wszystkie"
+        }
+    }
+
+    static var soundpackFilterFavorites: String {
+        switch lang {
+        case .english: return "Favourites"
+        case .spanish: return "Favoritos"
+        case .french: return "Favoris"
+        case .chinese: return "收藏"
+        case .japanese: return "お気に入り"
+        case .german: return "Favoriten"
+        case .vietnamese: return "Yêu thích"
+        case .italian: return "Preferiti"
+        case .portuguese: return "Favoritos"
+        case .russian: return "Избранное"
+        case .polish: return "Ulubione"
+        }
+    }
+
+    static var soundpackFilterRegistry: String {
+        switch lang {
+        case .english: return "Registry"
+        case .spanish: return "Catálogo"
+        case .french: return "Catalogue"
+        case .chinese: return "官方目录"
+        case .japanese: return "カタログ"
+        case .german: return "Katalog"
+        case .vietnamese: return "Danh mục"
+        case .italian: return "Catalogo"
+        case .portuguese: return "Catálogo"
+        case .russian: return "Каталог"
+        case .polish: return "Katalog"
+        }
+    }
+
+    static var soundpackFilterImported: String {
+        switch lang {
+        case .english: return "Imported"
+        case .spanish: return "Importados"
+        case .french: return "Importés"
+        case .chinese: return "已导入"
+        case .japanese: return "読み込み済み"
+        case .german: return "Importiert"
+        case .vietnamese: return "Đã nhập"
+        case .italian: return "Importati"
+        case .portuguese: return "Importados"
+        case .russian: return "Импортированные"
+        case .polish: return "Zaimportowane"
+        }
+    }
+
+    static var soundpackFilterFolder: String {
+        switch lang {
+        case .english: return "Folder"
+        case .spanish: return "Carpeta"
+        case .french: return "Dossier"
+        case .chinese: return "文件夹"
+        case .japanese: return "フォルダ"
+        case .german: return "Ordner"
+        case .vietnamese: return "Thư mục"
+        case .italian: return "Cartella"
+        case .portuguese: return "Pasta"
+        case .russian: return "Папка"
+        case .polish: return "Folder"
+        }
+    }
+
+    static var soundpackFilterHidden: String {
+        switch lang {
+        case .english: return "Hidden"
+        case .spanish: return "Ocultos"
+        case .french: return "Masqués"
+        case .chinese: return "已隐藏"
+        case .japanese: return "非表示"
+        case .german: return "Ausgeblendet"
+        case .vietnamese: return "Đã ẩn"
+        case .italian: return "Nascosti"
+        case .portuguese: return "Ocultos"
+        case .russian: return "Скрытые"
+        case .polish: return "Ukryte"
+        }
+    }
+
+    static var soundpackSort: String {
+        switch lang {
+        case .english: return "Sort"
+        case .spanish: return "Ordenar"
+        case .french: return "Trier"
+        case .chinese: return "排序"
+        case .japanese: return "並べ替え"
+        case .german: return "Sortieren"
+        case .vietnamese: return "Sắp xếp"
+        case .italian: return "Ordina"
+        case .portuguese: return "Ordenar"
+        case .russian: return "Сортировка"
+        case .polish: return "Sortuj"
+        }
+    }
+
+    static var soundpackSortName: String {
+        switch lang {
+        case .english: return "Name"
+        case .spanish: return "Nombre"
+        case .french: return "Nom"
+        case .chinese: return "名称"
+        case .japanese: return "名前"
+        case .german: return "Name"
+        case .vietnamese: return "Tên"
+        case .italian: return "Nome"
+        case .portuguese: return "Nome"
+        case .russian: return "Название"
+        case .polish: return "Nazwa"
+        }
+    }
+
+    static var soundpackSortRecent: String {
+        switch lang {
+        case .english: return "Recently used"
+        case .spanish: return "Usados recientemente"
+        case .french: return "Utilisés récemment"
+        case .chinese: return "最近使用"
+        case .japanese: return "最近使った項目"
+        case .german: return "Zuletzt verwendet"
+        case .vietnamese: return "Dùng gần đây"
+        case .italian: return "Usati di recente"
+        case .portuguese: return "Usados recentemente"
+        case .russian: return "Недавно использованные"
+        case .polish: return "Ostatnio używane"
+        }
+    }
+
+    static var soundpackSortBrand: String {
+        switch lang {
+        case .english: return "Brand"
+        case .spanish: return "Marca"
+        case .french: return "Marque"
+        case .chinese: return "品牌"
+        case .japanese: return "ブランド"
+        case .german: return "Marke"
+        case .vietnamese: return "Thương hiệu"
+        case .italian: return "Marca"
+        case .portuguese: return "Marca"
+        case .russian: return "Бренд"
+        case .polish: return "Marka"
+        }
+    }
+
+    static var soundpackImportButton: String {
+        switch lang {
+        case .english: return "Import…"
+        case .spanish: return "Importar…"
+        case .french: return "Importer…"
+        case .chinese: return "导入…"
+        case .japanese: return "読み込む…"
+        case .german: return "Importieren…"
+        case .vietnamese: return "Nhập…"
+        case .italian: return "Importa…"
+        case .portuguese: return "Importar…"
+        case .russian: return "Импорт…"
+        case .polish: return "Importuj…"
+        }
+    }
+
+    static var soundpackImportPrompt: String {
+        switch lang {
+        case .english: return "Import"
+        case .spanish: return "Importar"
+        case .french: return "Importer"
+        case .chinese: return "导入"
+        case .japanese: return "読み込む"
+        case .german: return "Importieren"
+        case .vietnamese: return "Nhập"
+        case .italian: return "Importa"
+        case .portuguese: return "Importar"
+        case .russian: return "Импортировать"
+        case .polish: return "Importuj"
+        }
+    }
+
+    static var soundpackImportPanelMessage: String {
+        switch lang {
+        case .english: return "Choose soundpack folders or .zip files from Thock, Mechvibes, WayClick, LeanType or Clackety."
+        case .spanish: return "Elige carpetas de paquetes de sonido o archivos .zip de Thock, Mechvibes, WayClick, LeanType o Clackety."
+        case .french: return "Choisissez des dossiers de packs de sons ou des fichiers .zip de Thock, Mechvibes, WayClick, LeanType ou Clackety."
+        case .chinese: return "选择来自 Thock、Mechvibes、WayClick、LeanType 或 Clackety 的音效包文件夹或 .zip 文件。"
+        case .japanese: return "Thock、Mechvibes、WayClick、LeanType、Clackety のサウンドパックのフォルダまたは .zip ファイルを選択してください。"
+        case .german: return "Wähle Soundpaket-Ordner oder .zip-Dateien von Thock, Mechvibes, WayClick, LeanType oder Clackety."
+        case .vietnamese: return "Chọn thư mục gói âm thanh hoặc tệp .zip từ Thock, Mechvibes, WayClick, LeanType hoặc Clackety."
+        case .italian: return "Scegli cartelle di pacchetti audio o file .zip di Thock, Mechvibes, WayClick, LeanType o Clackety."
+        case .portuguese: return "Escolha pastas de pacotes de som ou arquivos .zip do Thock, Mechvibes, WayClick, LeanType ou Clackety."
+        case .russian: return "Выберите папки звуковых наборов или файлы .zip из Thock, Mechvibes, WayClick, LeanType или Clackety."
+        case .polish: return "Wybierz foldery pakietów dźwięków lub pliki .zip z Thock, Mechvibes, WayClick, LeanType lub Clackety."
+        }
+    }
+
+    static var soundpackDropHint: String {
+        switch lang {
+        case .english: return "Drop soundpack folders or .zip files here to import them."
+        case .spanish: return "Suelta aquí carpetas de paquetes de sonido o archivos .zip para importarlos."
+        case .french: return "Déposez ici des dossiers de packs de sons ou des fichiers .zip pour les importer."
+        case .chinese: return "将音效包文件夹或 .zip 文件拖到此处即可导入。"
+        case .japanese: return "サウンドパックのフォルダや .zip ファイルをここにドロップして読み込みます。"
+        case .german: return "Soundpaket-Ordner oder .zip-Dateien hierher ziehen, um sie zu importieren."
+        case .vietnamese: return "Thả thư mục gói âm thanh hoặc tệp .zip vào đây để nhập."
+        case .italian: return "Trascina qui cartelle di pacchetti audio o file .zip per importarli."
+        case .portuguese: return "Solte aqui pastas de pacotes de som ou arquivos .zip para importá-los."
+        case .russian: return "Перетащите сюда папки звуковых наборов или файлы .zip, чтобы импортировать их."
+        case .polish: return "Upuść tutaj foldery pakietów dźwięków lub pliki .zip, aby je zaimportować."
+        }
+    }
+
+    static func soundpackImporting(_ completed: Int, of total: Int) -> String {
+        switch lang {
+        case .english: return "Importing \(completed) of \(total)…"
+        case .spanish: return "Importando \(completed) de \(total)…"
+        case .french: return "Importation \(completed) sur \(total)…"
+        case .chinese: return "正在导入第 \(completed) 个，共 \(total) 个…"
+        case .japanese: return "読み込み中 \(completed)/\(total)…"
+        case .german: return "Importiere \(completed) von \(total)…"
+        case .vietnamese: return "Đang nhập \(completed)/\(total)…"
+        case .italian: return "Importazione \(completed) di \(total)…"
+        case .portuguese: return "Importando \(completed) de \(total)…"
+        case .russian: return "Импорт \(completed) из \(total)…"
+        case .polish: return "Importowanie \(completed) z \(total)…"
+        }
+    }
+
+    static var soundpackImportSummaryDuplicates: String {
+        switch lang {
+        case .english: return "Already in your library"
+        case .spanish: return "Ya están en tu biblioteca"
+        case .french: return "Déjà dans votre bibliothèque"
+        case .chinese: return "已在资源库中"
+        case .japanese: return "すでにライブラリにあります"
+        case .german: return "Bereits in deiner Bibliothek"
+        case .vietnamese: return "Đã có trong thư viện"
+        case .italian: return "Già nella tua libreria"
+        case .portuguese: return "Já estão na sua biblioteca"
+        case .russian: return "Уже есть в библиотеке"
+        case .polish: return "Już w Twojej bibliotece"
+        }
+    }
+
+    static func soundpackDuplicateOf(_ file: String, existing: String) -> String {
+        switch lang {
+        case .english: return "\(file) sounds like \(existing)"
+        case .spanish: return "\(file) suena como \(existing)"
+        case .french: return "\(file) sonne comme \(existing)"
+        case .chinese: return "\(file) 听起来与 \(existing) 相同"
+        case .japanese: return "\(file) は \(existing) と同じ音です"
+        case .german: return "\(file) klingt wie \(existing)"
+        case .vietnamese: return "\(file) nghe giống \(existing)"
+        case .italian: return "\(file) suona come \(existing)"
+        case .portuguese: return "\(file) soa como \(existing)"
+        case .russian: return "\(file) звучит как \(existing)"
+        case .polish: return "\(file) brzmi jak \(existing)"
+        }
+    }
+
+    static var soundpackImportAnyway: String {
+        switch lang {
+        case .english: return "Import anyway"
+        case .spanish: return "Importar de todos modos"
+        case .french: return "Importer quand même"
+        case .chinese: return "仍然导入"
+        case .japanese: return "それでも読み込む"
+        case .german: return "Trotzdem importieren"
+        case .vietnamese: return "Vẫn nhập"
+        case .italian: return "Importa comunque"
+        case .portuguese: return "Importar mesmo assim"
+        case .russian: return "Всё равно импортировать"
+        case .polish: return "Importuj mimo to"
+        }
+    }
+
+    static var soundpackImportSummaryFailed: String {
+        switch lang {
+        case .english: return "Couldn't import"
+        case .spanish: return "No se pudieron importar"
+        case .french: return "Échec de l'importation"
+        case .chinese: return "无法导入"
+        case .japanese: return "読み込めませんでした"
+        case .german: return "Import fehlgeschlagen"
+        case .vietnamese: return "Không thể nhập"
+        case .italian: return "Importazione non riuscita"
+        case .portuguese: return "Não foi possível importar"
+        case .russian: return "Не удалось импортировать"
+        case .polish: return "Nie udało się zaimportować"
+        }
+    }
+
+    static func soundpackImportUnsupported(_ file: String) -> String {
+        switch lang {
+        case .english: return "\(file) isn't a folder or .zip file"
+        case .spanish: return "\(file) no es una carpeta ni un archivo .zip"
+        case .french: return "\(file) n'est ni un dossier ni un fichier .zip"
+        case .chinese: return "\(file) 不是文件夹或 .zip 文件"
+        case .japanese: return "\(file) はフォルダでも .zip ファイルでもありません"
+        case .german: return "\(file) ist kein Ordner und keine .zip-Datei"
+        case .vietnamese: return "\(file) không phải thư mục hoặc tệp .zip"
+        case .italian: return "\(file) non è una cartella né un file .zip"
+        case .portuguese: return "\(file) não é uma pasta nem um arquivo .zip"
+        case .russian: return "\(file) — не папка и не файл .zip"
+        case .polish: return "\(file) nie jest folderem ani plikiem .zip"
+        }
+    }
+
+    static var soundpackImportSummarySkipped: String {
+        switch lang {
+        case .english: return "Skipped files"
+        case .spanish: return "Archivos omitidos"
+        case .french: return "Fichiers ignorés"
+        case .chinese: return "已跳过的文件"
+        case .japanese: return "スキップしたファイル"
+        case .german: return "Übersprungene Dateien"
+        case .vietnamese: return "Tệp bị bỏ qua"
+        case .italian: return "File saltati"
+        case .portuguese: return "Arquivos ignorados"
+        case .russian: return "Пропущенные файлы"
+        case .polish: return "Pominięte pliki"
+        }
+    }
+
+    static var soundpackSkippedMissing: String {
+        switch lang {
+        case .english: return "missing"
+        case .spanish: return "no encontrado"
+        case .french: return "introuvable"
+        case .chinese: return "缺失"
+        case .japanese: return "見つかりません"
+        case .german: return "fehlt"
+        case .vietnamese: return "bị thiếu"
+        case .italian: return "mancante"
+        case .portuguese: return "ausente"
+        case .russian: return "отсутствует"
+        case .polish: return "brak pliku"
+        }
+    }
+
+    static var soundpackSkippedUndecodable: String {
+        switch lang {
+        case .english: return "can't be decoded"
+        case .spanish: return "no se puede decodificar"
+        case .french: return "illisible"
+        case .chinese: return "无法解码"
+        case .japanese: return "デコードできません"
+        case .german: return "nicht dekodierbar"
+        case .vietnamese: return "không giải mã được"
+        case .italian: return "non decodificabile"
+        case .portuguese: return "não pode ser decodificado"
+        case .russian: return "не удалось декодировать"
+        case .polish: return "nie można zdekodować"
+        }
+    }
+
+    static var soundpackSkippedUnsafePath: String {
+        switch lang {
+        case .english: return "outside the pack"
+        case .spanish: return "fuera del paquete"
+        case .french: return "hors du pack"
+        case .chinese: return "位于包外"
+        case .japanese: return "パックの外にあります"
+        case .german: return "außerhalb des Pakets"
+        case .vietnamese: return "nằm ngoài gói"
+        case .italian: return "fuori dal pacchetto"
+        case .portuguese: return "fora do pacote"
+        case .russian: return "вне набора"
+        case .polish: return "poza pakietem"
+        }
+    }
+
+    static var soundpackSkippedSilent: String {
+        switch lang {
+        case .english: return "silent"
+        case .spanish: return "silencioso"
+        case .french: return "silencieux"
+        case .chinese: return "无声"
+        case .japanese: return "無音"
+        case .german: return "stumm"
+        case .vietnamese: return "không có tiếng"
+        case .italian: return "silenzioso"
+        case .portuguese: return "silencioso"
+        case .russian: return "без звука"
+        case .polish: return "cisza"
+        }
+    }
+
+    static var soundpackSkippedOutOfRange: String {
+        switch lang {
+        case .english: return "slice out of range"
+        case .spanish: return "fragmento fuera de rango"
+        case .french: return "extrait hors limites"
+        case .chinese: return "片段超出范围"
+        case .japanese: return "範囲外の区間"
+        case .german: return "Ausschnitt außerhalb des Bereichs"
+        case .vietnamese: return "đoạn cắt ngoài phạm vi"
+        case .italian: return "segmento fuori intervallo"
+        case .portuguese: return "trecho fora do intervalo"
+        case .russian: return "фрагмент вне диапазона"
+        case .polish: return "fragment poza zakresem"
+        }
+    }
+
+    static var soundpackDismiss: String {
+        switch lang {
+        case .english: return "Dismiss"
+        case .spanish: return "Cerrar"
+        case .french: return "Fermer"
+        case .chinese: return "关闭"
+        case .japanese: return "閉じる"
+        case .german: return "Schließen"
+        case .vietnamese: return "Đóng"
+        case .italian: return "Chiudi"
+        case .portuguese: return "Fechar"
+        case .russian: return "Закрыть"
+        case .polish: return "Zamknij"
+        }
+    }
+
+    static var soundpackUse: String {
+        switch lang {
+        case .english: return "Use"
+        case .spanish: return "Usar"
+        case .french: return "Utiliser"
+        case .chinese: return "使用"
+        case .japanese: return "使用"
+        case .german: return "Verwenden"
+        case .vietnamese: return "Dùng"
+        case .italian: return "Usa"
+        case .portuguese: return "Usar"
+        case .russian: return "Использовать"
+        case .polish: return "Użyj"
+        }
+    }
+
+    static func soundpackUseNamed(_ name: String) -> String {
+        switch lang {
+        case .english: return "Use \(name)"
+        case .spanish: return "Usar \(name)"
+        case .french: return "Utiliser \(name)"
+        case .chinese: return "使用\(name)"
+        case .japanese: return "\(name)を使用"
+        case .german: return "\(name) verwenden"
+        case .vietnamese: return "Dùng \(name)"
+        case .italian: return "Usa \(name)"
+        case .portuguese: return "Usar \(name)"
+        case .russian: return "Использовать \(name)"
+        case .polish: return "Użyj \(name)"
+        }
+    }
+
+    static func soundpackInUse(_ name: String) -> String {
+        switch lang {
+        case .english: return "\(name), in use"
+        case .spanish: return "\(name), en uso"
+        case .french: return "\(name), utilisé"
+        case .chinese: return "\(name)，使用中"
+        case .japanese: return "\(name)、使用中"
+        case .german: return "\(name), in Verwendung"
+        case .vietnamese: return "\(name), đang dùng"
+        case .italian: return "\(name), in uso"
+        case .portuguese: return "\(name), em uso"
+        case .russian: return "\(name), используется"
+        case .polish: return "\(name), w użyciu"
+        }
+    }
+
+    static var soundpackPreview: String {
+        switch lang {
+        case .english: return "Preview"
+        case .spanish: return "Escuchar"
+        case .french: return "Écouter"
+        case .chinese: return "试听"
+        case .japanese: return "試聴"
+        case .german: return "Anhören"
+        case .vietnamese: return "Nghe thử"
+        case .italian: return "Ascolta"
+        case .portuguese: return "Ouvir"
+        case .russian: return "Прослушать"
+        case .polish: return "Odsłuchaj"
+        }
+    }
+
+    static func soundpackPreviewNamed(_ name: String) -> String {
+        switch lang {
+        case .english: return "Preview \(name)"
+        case .spanish: return "Escuchar \(name)"
+        case .french: return "Écouter \(name)"
+        case .chinese: return "试听\(name)"
+        case .japanese: return "\(name)を試聴"
+        case .german: return "\(name) anhören"
+        case .vietnamese: return "Nghe thử \(name)"
+        case .italian: return "Ascolta \(name)"
+        case .portuguese: return "Ouvir \(name)"
+        case .russian: return "Прослушать \(name)"
+        case .polish: return "Odsłuchaj \(name)"
+        }
+    }
+
+    static var soundpackFavorite: String {
+        switch lang {
+        case .english: return "Favourite"
+        case .spanish: return "Marcar como favorito"
+        case .french: return "Ajouter aux favoris"
+        case .chinese: return "收藏"
+        case .japanese: return "お気に入りに追加"
+        case .german: return "Zu Favoriten"
+        case .vietnamese: return "Thêm vào yêu thích"
+        case .italian: return "Aggiungi ai preferiti"
+        case .portuguese: return "Favoritar"
+        case .russian: return "В избранное"
+        case .polish: return "Dodaj do ulubionych"
+        }
+    }
+
+    static var soundpackUnfavorite: String {
+        switch lang {
+        case .english: return "Remove from favourites"
+        case .spanish: return "Quitar de favoritos"
+        case .french: return "Retirer des favoris"
+        case .chinese: return "取消收藏"
+        case .japanese: return "お気に入りから削除"
+        case .german: return "Aus Favoriten entfernen"
+        case .vietnamese: return "Bỏ khỏi yêu thích"
+        case .italian: return "Rimuovi dai preferiti"
+        case .portuguese: return "Remover dos favoritos"
+        case .russian: return "Убрать из избранного"
+        case .polish: return "Usuń z ulubionych"
+        }
+    }
+
+    static var soundpackHide: String {
+        switch lang {
+        case .english: return "Hide from menu & shortcuts"
+        case .spanish: return "Ocultar del menú y los atajos"
+        case .french: return "Masquer du menu et des raccourcis"
+        case .chinese: return "从菜单和快捷键中隐藏"
+        case .japanese: return "メニューとショートカットから隠す"
+        case .german: return "In Menü & Kurzbefehlen ausblenden"
+        case .vietnamese: return "Ẩn khỏi menu và phím tắt"
+        case .italian: return "Nascondi da menu e scorciatoie"
+        case .portuguese: return "Ocultar do menu e dos atalhos"
+        case .russian: return "Скрыть из меню и сочетаний клавиш"
+        case .polish: return "Ukryj w menu i skrótach"
+        }
+    }
+
+    static var soundpackUnhide: String {
+        switch lang {
+        case .english: return "Show in menu & shortcuts"
+        case .spanish: return "Mostrar en el menú y los atajos"
+        case .french: return "Afficher dans le menu et les raccourcis"
+        case .chinese: return "在菜单和快捷键中显示"
+        case .japanese: return "メニューとショートカットに表示"
+        case .german: return "In Menü & Kurzbefehlen zeigen"
+        case .vietnamese: return "Hiện trong menu và phím tắt"
+        case .italian: return "Mostra in menu e scorciatoie"
+        case .portuguese: return "Mostrar no menu e nos atalhos"
+        case .russian: return "Показывать в меню и сочетаниях клавиш"
+        case .polish: return "Pokaż w menu i skrótach"
+        }
+    }
+
+    static var soundpackRenameEllipsis: String {
+        switch lang {
+        case .english: return "Rename…"
+        case .spanish: return "Renombrar…"
+        case .french: return "Renommer…"
+        case .chinese: return "重命名…"
+        case .japanese: return "名前を変更…"
+        case .german: return "Umbenennen…"
+        case .vietnamese: return "Đổi tên…"
+        case .italian: return "Rinomina…"
+        case .portuguese: return "Renomear…"
+        case .russian: return "Переименовать…"
+        case .polish: return "Zmień nazwę…"
+        }
+    }
+
+    static var soundpackRename: String {
+        switch lang {
+        case .english: return "Rename"
+        case .spanish: return "Renombrar"
+        case .french: return "Renommer"
+        case .chinese: return "重命名"
+        case .japanese: return "名前を変更"
+        case .german: return "Umbenennen"
+        case .vietnamese: return "Đổi tên"
+        case .italian: return "Rinomina"
+        case .portuguese: return "Renomear"
+        case .russian: return "Переименовать"
+        case .polish: return "Zmień nazwę"
+        }
+    }
+
+    static func soundpackRenameMessage(_ original: String) -> String {
+        switch lang {
+        case .english: return "Leave empty to use its own name, \(original)."
+        case .spanish: return "Déjalo vacío para usar su nombre original, \(original)."
+        case .french: return "Laissez vide pour utiliser son nom d'origine, \(original)."
+        case .chinese: return "留空则使用其原始名称“\(original)”。"
+        case .japanese: return "空欄にすると元の名前「\(original)」を使います。"
+        case .german: return "Leer lassen, um den eigenen Namen zu verwenden: \(original)."
+        case .vietnamese: return "Để trống để dùng tên gốc, \(original)."
+        case .italian: return "Lascia vuoto per usare il nome originale, \(original)."
+        case .portuguese: return "Deixe vazio para usar o nome original, \(original)."
+        case .russian: return "Оставьте пустым, чтобы использовать исходное название — \(original)."
+        case .polish: return "Zostaw puste, aby użyć oryginalnej nazwy: \(original)."
+        }
+    }
+
+    static var soundpackShowInFinder: String {
+        switch lang {
+        case .english: return "Show in Finder"
+        case .spanish: return "Mostrar en Finder"
+        case .french: return "Afficher dans le Finder"
+        case .chinese: return "在访达中显示"
+        case .japanese: return "Finderに表示"
+        case .german: return "Im Finder zeigen"
+        case .vietnamese: return "Hiện trong Finder"
+        case .italian: return "Mostra nel Finder"
+        case .portuguese: return "Mostrar no Finder"
+        case .russian: return "Показать в Finder"
+        case .polish: return "Pokaż w Finderze"
+        }
+    }
+
+    static var soundpackShowLicense: String {
+        switch lang {
+        case .english: return "Show licence"
+        case .spanish: return "Ver licencia"
+        case .french: return "Afficher la licence"
+        case .chinese: return "查看许可证"
+        case .japanese: return "ライセンスを表示"
+        case .german: return "Lizenz anzeigen"
+        case .vietnamese: return "Xem giấy phép"
+        case .italian: return "Mostra licenza"
+        case .portuguese: return "Ver licença"
+        case .russian: return "Показать лицензию"
+        case .polish: return "Pokaż licencję"
+        }
+    }
+
+    static func soundpackLicense(_ type: String) -> String {
+        switch lang {
+        case .english: return "Licence: \(type)"
+        case .spanish: return "Licencia: \(type)"
+        case .french: return "Licence : \(type)"
+        case .chinese: return "许可证：\(type)"
+        case .japanese: return "ライセンス：\(type)"
+        case .german: return "Lizenz: \(type)"
+        case .vietnamese: return "Giấy phép: \(type)"
+        case .italian: return "Licenza: \(type)"
+        case .portuguese: return "Licença: \(type)"
+        case .russian: return "Лицензия: \(type)"
+        case .polish: return "Licencja: \(type)"
+        }
+    }
+
+    static var soundpackLicenseUnknown: String {
+        switch lang {
+        case .english: return "Unknown"
+        case .spanish: return "Desconocida"
+        case .french: return "Inconnue"
+        case .chinese: return "未知"
+        case .japanese: return "不明"
+        case .german: return "Unbekannt"
+        case .vietnamese: return "Không rõ"
+        case .italian: return "Sconosciuta"
+        case .portuguese: return "Desconhecida"
+        case .russian: return "Неизвестна"
+        case .polish: return "Nieznana"
+        }
+    }
+
+    static var soundpackOpenLicense: String {
+        switch lang {
+        case .english: return "Open licence"
+        case .spanish: return "Abrir licencia"
+        case .french: return "Ouvrir la licence"
+        case .chinese: return "打开许可证"
+        case .japanese: return "ライセンスを開く"
+        case .german: return "Lizenz öffnen"
+        case .vietnamese: return "Mở giấy phép"
+        case .italian: return "Apri licenza"
+        case .portuguese: return "Abrir licença"
+        case .russian: return "Открыть лицензию"
+        case .polish: return "Otwórz licencję"
+        }
+    }
+
+    static var soundpackDeleteEllipsis: String {
+        switch lang {
+        case .english: return "Delete…"
+        case .spanish: return "Eliminar…"
+        case .french: return "Supprimer…"
+        case .chinese: return "删除…"
+        case .japanese: return "削除…"
+        case .german: return "Löschen…"
+        case .vietnamese: return "Xóa…"
+        case .italian: return "Elimina…"
+        case .portuguese: return "Excluir…"
+        case .russian: return "Удалить…"
+        case .polish: return "Usuń…"
+        }
+    }
+
+    static var soundpackDelete: String {
+        switch lang {
+        case .english: return "Delete"
+        case .spanish: return "Eliminar"
+        case .french: return "Supprimer"
+        case .chinese: return "删除"
+        case .japanese: return "削除"
+        case .german: return "Löschen"
+        case .vietnamese: return "Xóa"
+        case .italian: return "Elimina"
+        case .portuguese: return "Excluir"
+        case .russian: return "Удалить"
+        case .polish: return "Usuń"
+        }
+    }
+
+    static func soundpackDeleteTitle(_ name: String) -> String {
+        switch lang {
+        case .english: return "Delete \(name)?"
+        case .spanish: return "¿Eliminar \(name)?"
+        case .french: return "Supprimer \(name) ?"
+        case .chinese: return "删除\(name)？"
+        case .japanese: return "\(name)を削除しますか？"
+        case .german: return "\(name) löschen?"
+        case .vietnamese: return "Xóa \(name)?"
+        case .italian: return "Eliminare \(name)?"
+        case .portuguese: return "Excluir \(name)?"
+        case .russian: return "Удалить \(name)?"
+        case .polish: return "Usunąć \(name)?"
+        }
+    }
+
+    static var soundpackDeleteRegistryMessage: String {
+        switch lang {
+        case .english: return "It's removed from this Mac. You can install it again from Get more."
+        case .spanish: return "Se eliminará de este Mac. Puedes volver a instalarlo desde Conseguir más."
+        case .french: return "Il sera supprimé de ce Mac. Vous pourrez le réinstaller depuis Obtenir plus."
+        case .chinese: return "它将从这台 Mac 上移除。你可以在“获取更多”中重新安装。"
+        case .japanese: return "このMacから削除されます。「さらに入手」から再インストールできます。"
+        case .german: return "Es wird von diesem Mac entfernt. Du kannst es unter „Mehr laden“ erneut installieren."
+        case .vietnamese: return "Gói sẽ bị xóa khỏi máy Mac này. Bạn có thể cài lại trong Tải thêm."
+        case .italian: return "Verrà rimosso da questo Mac. Puoi reinstallarlo da Scarica altri."
+        case .portuguese: return "Ele será removido deste Mac. Você pode instalá-lo novamente em Obter mais."
+        case .russian: return "Набор будет удалён с этого Mac. Его можно снова установить в разделе «Загрузить ещё»."
+        case .polish: return "Zostanie usunięty z tego Maca. Możesz zainstalować go ponownie w sekcji Pobierz więcej."
+        }
+    }
+
+    static var soundpackDeleteTrashMessage: String {
+        switch lang {
+        case .english: return "Its folder is moved to the Trash."
+        case .spanish: return "Su carpeta se moverá a la Papelera."
+        case .french: return "Son dossier sera placé dans la Corbeille."
+        case .chinese: return "其文件夹将被移到废纸篓。"
+        case .japanese: return "フォルダはゴミ箱に移動されます。"
+        case .german: return "Sein Ordner wird in den Papierkorb gelegt."
+        case .vietnamese: return "Thư mục của gói sẽ được chuyển vào Thùng rác."
+        case .italian: return "La sua cartella verrà spostata nel Cestino."
+        case .portuguese: return "A pasta será movida para o Lixo."
+        case .russian: return "Его папка будет перемещена в Корзину."
+        case .polish: return "Jego folder zostanie przeniesiony do Kosza."
+        }
+    }
+
+    static func soundpackByAuthor(_ author: String) -> String {
+        switch lang {
+        case .english: return "by \(author)"
+        case .spanish: return "de \(author)"
+        case .french: return "par \(author)"
+        case .chinese: return "作者：\(author)"
+        case .japanese: return "作者：\(author)"
+        case .german: return "von \(author)"
+        case .vietnamese: return "của \(author)"
+        case .italian: return "di \(author)"
+        case .portuguese: return "por \(author)"
+        case .russian: return "автор: \(author)"
+        case .polish: return "autor: \(author)"
+        }
+    }
+
+    static var soundpackInstalled: String {
+        switch lang {
+        case .english: return "Installed"
+        case .spanish: return "Instalado"
+        case .french: return "Installé"
+        case .chinese: return "已安装"
+        case .japanese: return "インストール済み"
+        case .german: return "Installiert"
+        case .vietnamese: return "Đã cài"
+        case .italian: return "Installato"
+        case .portuguese: return "Instalado"
+        case .russian: return "Установлен"
+        case .polish: return "Zainstalowany"
+        }
+    }
+
+    static var soundpackLibraryEmpty: String {
+        switch lang {
+        case .english: return "No soundpacks installed yet. Get one below or import your own."
+        case .spanish: return "Aún no hay paquetes de sonido instalados. Consigue uno abajo o importa los tuyos."
+        case .french: return "Aucun pack de sons installé. Obtenez-en un ci-dessous ou importez les vôtres."
+        case .chinese: return "尚未安装音效包。可在下方获取或导入你自己的。"
+        case .japanese: return "サウンドパックがまだありません。下で入手するか、自分のものを読み込んでください。"
+        case .german: return "Noch keine Soundpakete installiert. Hol dir unten eins oder importiere eigene."
+        case .vietnamese: return "Chưa cài gói âm thanh nào. Tải một gói bên dưới hoặc nhập gói của bạn."
+        case .italian: return "Nessun pacchetto audio installato. Scaricane uno qui sotto o importa i tuoi."
+        case .portuguese: return "Nenhum pacote de som instalado ainda. Obtenha um abaixo ou importe os seus."
+        case .russian: return "Звуковые наборы ещё не установлены. Загрузите набор ниже или импортируйте свой."
+        case .polish: return "Brak zainstalowanych pakietów dźwięków. Pobierz jeden poniżej lub zaimportuj własne."
+        }
+    }
+
+    static var soundpackNoMatches: String {
+        switch lang {
+        case .english: return "No soundpacks match"
+        case .spanish: return "Ningún paquete de sonido coincide"
+        case .french: return "Aucun pack de sons ne correspond"
+        case .chinese: return "没有匹配的音效包"
+        case .japanese: return "一致するサウンドパックはありません"
+        case .german: return "Keine passenden Soundpakete"
+        case .vietnamese: return "Không có gói âm thanh phù hợp"
+        case .italian: return "Nessun pacchetto audio corrispondente"
+        case .portuguese: return "Nenhum pacote de som corresponde"
+        case .russian: return "Нет подходящих звуковых наборов"
+        case .polish: return "Brak pasujących pakietów dźwięków"
+        }
+    }
+
+    static var soundpackFetching: String {
+        switch lang {
+        case .english: return "Fetching soundpacks…"
+        case .spanish: return "Obteniendo paquetes de sonido…"
+        case .french: return "Récupération des packs de sons…"
+        case .chinese: return "正在获取音效包…"
+        case .japanese: return "サウンドパックを取得中…"
+        case .german: return "Soundpakete werden geladen…"
+        case .vietnamese: return "Đang tải gói âm thanh…"
+        case .italian: return "Caricamento pacchetti audio…"
+        case .portuguese: return "Buscando pacotes de som…"
+        case .russian: return "Загрузка звуковых наборов…"
+        case .polish: return "Pobieranie pakietów dźwięków…"
+        }
+    }
+
+    static var soundpackFetchFailed: String {
+        switch lang {
+        case .english: return "Failed to load soundpacks"
+        case .spanish: return "No se pudieron cargar los paquetes de sonido"
+        case .french: return "Impossible de charger les packs de sons"
+        case .chinese: return "无法加载音效包"
+        case .japanese: return "サウンドパックを読み込めませんでした"
+        case .german: return "Soundpakete konnten nicht geladen werden"
+        case .vietnamese: return "Không thể tải gói âm thanh"
+        case .italian: return "Impossibile caricare i pacchetti audio"
+        case .portuguese: return "Não foi possível carregar os pacotes de som"
+        case .russian: return "Не удалось загрузить звуковые наборы"
+        case .polish: return "Nie udało się wczytać pakietów dźwięków"
+        }
+    }
+
+    static var soundpackRetry: String {
+        switch lang {
+        case .english: return "Retry"
+        case .spanish: return "Reintentar"
+        case .french: return "Réessayer"
+        case .chinese: return "重试"
+        case .japanese: return "再試行"
+        case .german: return "Erneut versuchen"
+        case .vietnamese: return "Thử lại"
+        case .italian: return "Riprova"
+        case .portuguese: return "Tentar novamente"
+        case .russian: return "Повторить"
+        case .polish: return "Ponów"
+        }
+    }
+
+    static var soundpackNoneAvailable: String {
+        switch lang {
+        case .english: return "No soundpacks available"
+        case .spanish: return "No hay paquetes de sonido disponibles"
+        case .french: return "Aucun pack de sons disponible"
+        case .chinese: return "暂无可用音效包"
+        case .japanese: return "利用できるサウンドパックはありません"
+        case .german: return "Keine Soundpakete verfügbar"
+        case .vietnamese: return "Không có gói âm thanh nào"
+        case .italian: return "Nessun pacchetto audio disponibile"
+        case .portuguese: return "Nenhum pacote de som disponível"
+        case .russian: return "Нет доступных звуковых наборов"
+        case .polish: return "Brak dostępnych pakietów dźwięków"
+        }
+    }
 }
