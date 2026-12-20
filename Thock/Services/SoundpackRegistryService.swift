@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 private let manifestURL = "https://raw.githubusercontent.com/kamillobinski/thock-soundpacks/refs/heads/main/manifest.json"
 
@@ -27,6 +28,8 @@ final class SoundpackRegistryService: ObservableObject {
             let manifest = try JSONDecoder().decode(SoundpackManifest.self, from: data)
             keyboardEntries = manifest.soundpacks.keyboard
             mouseEntries = manifest.soundpacks.mouse
+            // Kept on disk so registry packs are still told apart from custom ones offline
+            RegistryManifestCache().save(ids: Set(keyboardEntries.map(\.id) + mouseEntries.map(\.id)))
             refreshInstalledIds()
         } catch {
             errorMessage = error.localizedDescription
@@ -75,7 +78,7 @@ final class SoundpackRegistryService: ObservableObject {
             
             NotificationCenter.default.post(name: .soundpackLibraryDidChange, object: nil)
         } catch {
-            print("Failed to install soundpack \(entry.metadata.name): \(error)")
+            Logger.soundpacks.error("Failed to install soundpack \(entry.metadata.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
         
         downloadingIds.remove(entry.id)
@@ -84,6 +87,7 @@ final class SoundpackRegistryService: ObservableObject {
     func uninstall(_ entry: SoundpackRegistryEntry) {
         let folder = customSoundsDirectory().appendingPathComponent(entry.id.uuidString)
         try? FileManager.default.removeItem(at: folder)
+        SoundpackUserStateStore.shared.removeState(for: entry.id)
         SoundpackEngine.shared.reloadAfterRemoval(for: entry.category)
         refreshInstalledIds()
         NotificationCenter.default.post(name: .soundpackLibraryDidChange, object: nil)
@@ -101,18 +105,27 @@ final class SoundpackRegistryService: ObservableObject {
     }
     
     func refreshCustomSoundpacks() {
-        let registryIds = Set(keyboardEntries.map(\.id) + mouseEntries.map(\.id))
+        // Offline the manifest is empty: fall back to the ids of the last one fetched
+        let liveIds = Set(keyboardEntries.map(\.id) + mouseEntries.map(\.id))
+        let registryIds = liveIds.isEmpty ? RegistryManifestCache().load() : liveIds
         let allInstalled = SoundpackDatabase.loadInstalled()
         let custom = allInstalled.filter { !registryIds.contains($0.id) }
         customKeyboardSoundpacks = custom.filter { $0.category == "keyboard" }
         customMouseSoundpacks = custom.filter { $0.category == "mouse" }
     }
     
+    /// Moves a pack the registry can't restore to the Trash, so a removal can be undone
     func uninstallCustom(_ soundpack: Soundpack) {
         let base = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Thock")
         let folder = base.appendingPathComponent(soundpack.path)
-        try? FileManager.default.removeItem(at: folder)
+        do {
+            try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+        } catch {
+            Logger.soundpacks.error("Could not move \(soundpack.name, privacy: .public) to the Trash: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        SoundpackUserStateStore.shared.removeState(for: soundpack.id)
         SoundpackEngine.shared.reloadAfterRemoval(for: soundpack.category)
         refreshInstalledIds()
         refreshCustomSoundpacks()

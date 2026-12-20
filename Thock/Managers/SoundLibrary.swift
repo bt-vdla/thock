@@ -119,6 +119,39 @@ enum SoundDecoder {
     }
 }
 
+// MARK: - SoundpackPreview
+
+/// Picks and decodes the sample the soundpack library plays to preview a pack that is not
+/// in use, without touching the current pack's SoundLibrary
+enum SoundpackPreview {
+    /// The first key-down sample of the pack: `default`, then a mouse pack's `left`, then any
+    /// other key in name order
+    static func sampleName(in config: SoundpackConfig) -> String? {
+        let preferred = ["default", "left"]
+        let keys = preferred.filter { config.sounds[$0] != nil }
+            + config.sounds.keys.filter { !preferred.contains($0) }.sorted()
+        for key in keys {
+            if let name = config.sounds[key]?.down.first(where: { !$0.isEmpty }) { return name }
+        }
+        return nil
+    }
+
+    /// The preview sample's file, nil when the pack has none or it would lie outside the pack
+    static func sampleURL(for soundpack: Soundpack, config: SoundpackConfig) -> URL? {
+        guard let name = sampleName(in: config),
+              let directory = SoundDecoder.soundDirectory(for: soundpack) else { return nil }
+        let root = directory.standardizedFileURL.path
+        let url = directory.appendingPathComponent(name).standardizedFileURL
+        guard url.path.hasPrefix(root.hasSuffix("/") ? root : root + "/") else { return nil }
+        return url
+    }
+
+    /// Decodes the preview sample. Reads a file: call it off the main thread.
+    static func loadSound(for soundpack: Soundpack, config: SoundpackConfig) -> PCMSound? {
+        sampleURL(for: soundpack, config: config).flatMap(SoundDecoder.loadPCMSound(from:))
+    }
+}
+
 // MARK: - SoundLibrary
 
 /// The current soundpacks' decoded keyboard and mouse sounds. It does no synchronisation of its

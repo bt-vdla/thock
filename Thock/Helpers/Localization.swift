@@ -694,6 +694,38 @@ struct L10n {
         }
     }
 
+    static func soundpackRemoveFailed(_ name: String) -> String {
+        switch lang {
+        case .english: return "Couldn't remove \(name)."
+        case .spanish: return "No se pudo eliminar \(name)."
+        case .french: return "Impossible de supprimer \(name)."
+        case .chinese: return "无法移除\(name)。"
+        case .japanese: return "\(name)を削除できませんでした。"
+        case .german: return "\(name) konnte nicht entfernt werden."
+        case .vietnamese: return "Không thể xóa \(name)."
+        case .italian: return "Impossibile rimuovere \(name)."
+        case .portuguese: return "Não foi possível remover \(name)."
+        case .russian: return "Не удалось удалить \(name)."
+        case .polish: return "Nie udało się usunąć \(name)."
+        }
+    }
+
+    static func soundpackImportFailed(_ name: String) -> String {
+        switch lang {
+        case .english: return "Couldn't import \(name)."
+        case .spanish: return "No se pudo importar \(name)."
+        case .french: return "Impossible d'importer \(name)."
+        case .chinese: return "无法导入\(name)。"
+        case .japanese: return "\(name)を読み込めませんでした。"
+        case .german: return "\(name) konnte nicht importiert werden."
+        case .vietnamese: return "Không thể nhập \(name)."
+        case .italian: return "Impossibile importare \(name)."
+        case .portuguese: return "Não foi possível importar \(name)."
+        case .russian: return "Не удалось импортировать \(name)."
+        case .polish: return "Nie udało się zaimportować \(name)."
+        }
+    }
+
     static func installSoundpack(_ name: String) -> String {
         switch lang {
         case .english: return "Install \(name)"

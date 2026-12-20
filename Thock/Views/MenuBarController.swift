@@ -96,6 +96,14 @@ class MenuBarController {
             name: .soundpackLibraryDidChange,
             object: nil
         )
+        
+        // Hiding or renaming a pack changes the soundpack submenus
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleLibraryChange),
+            name: .soundpackUserStateDidChange,
+            object: nil
+        )
     }
     
     // MARK: - Public API
@@ -252,33 +260,44 @@ class MenuBarController {
     }
     
     /// Adds submenus for selecting keyboard and mouse soundpacks, each grouped by brand.
+    /// Packs the user hid are left out, except the one in use, so its check mark stays.
     private func addSoundpacksMenu() {
         let db = SoundpackDatabase()
         let currentKeyboard = SoundpackEngine.shared.getCurrentKeyboardSoundpack()
         let currentMouse = SoundpackEngine.shared.getCurrentMouseSoundpack()
+        let states = SoundpackUserStateStore.shared
+        let hidden = states.hiddenIds
+        let displayNames = states.displayNames
+        
+        func shown(_ category: String, current: Soundpack?) -> [Soundpack] {
+            db.getSoundpacks(for: category).filter { !hidden.contains($0.id) || $0 == current }
+        }
         
         addSoundpackSection(
             label: L10n.keyboard,
-            soundpacks: db.getSoundpacks(for: "keyboard"),
+            soundpacks: shown("keyboard", current: currentKeyboard),
             current: currentKeyboard,
-            brands: db.getBrands(for: "keyboard")
+            displayNames: displayNames
         )
         
         addSoundpackSection(
             label: L10n.mouse,
-            soundpacks: db.getSoundpacks(for: "mouse"),
+            soundpacks: shown("mouse", current: currentMouse),
             current: currentMouse,
-            brands: db.getBrands(for: "mouse")
+            displayNames: displayNames
         )
         
         menu.addItem(NSMenuItem.separator())
     }
     
-    private func addSoundpackSection(label: String, soundpacks: [Soundpack], current: Soundpack?, brands: [String]) {
+    /// Lists packs by brand, then author, then display name: the order SoundpackCycle steps
+    /// through, so keep the two in step.
+    private func addSoundpackSection(label: String, soundpacks: [Soundpack], current: Soundpack?, displayNames: [UUID: String]) {
         guard !soundpacks.isEmpty else { return }
         
         menu.addItem(createMenuLabel(label))
         
+        let brands = Array(Set(soundpacks.map { $0.brand })).sorted()
         for brand in brands {
             let brandPacks = soundpacks.filter { $0.brand == brand }
             guard !brandPacks.isEmpty else { continue }
@@ -288,14 +307,15 @@ class MenuBarController {
             
             let authors = Array(Set(brandPacks.map { $0.author })).sorted()
             for author in authors {
-                let authorPacks = brandPacks.filter { $0.author == author }.sorted { $0.name < $1.name }
+                let authorPacks = SoundpackCycle.menuOrder(brandPacks.filter { $0.author == author }, displayNames: displayNames)
                 
                 if !author.isEmpty {
                     subMenu.addItem(createMenuLabel("by \(author)"))
                 }
                 
                 for soundpack in authorPacks {
-                    let item = NSMenuItem(title: soundpack.name, action: #selector(changeSoundpack(_:)), keyEquivalent: "")
+                    let title = displayNames[soundpack.id] ?? soundpack.name
+                    let item = NSMenuItem(title: title, action: #selector(changeSoundpack(_:)), keyEquivalent: "")
                     item.state = (soundpack == current) ? .on : .off
                     item.representedObject = soundpack
                     item.target = self

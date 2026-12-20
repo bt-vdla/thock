@@ -53,12 +53,16 @@ class GlobalShortcutManager {
             // removed while the app runs (registry installs, custom folder).
             let installed = SoundpackDatabase().getSoundpacks(for: "keyboard")
             let current = SoundpackEngine.shared.getCurrentKeyboardSoundpack()
-            guard let target = SoundpackCycle.step(from: current, in: installed, direction: direction),
+            // Hidden packs are left out of the menu, so the shortcuts skip them too
+            let states = SoundpackUserStateStore.shared
+            let displayNames = states.displayNames
+            guard let target = SoundpackCycle.step(from: current, in: installed, direction: direction,
+                                                   hidden: states.hiddenIds, displayNames: displayNames),
                   target != current else { return }
 
             SoundpackEngine.shared.applyKeyboard(soundpack: target)
             // The user can't see the menu when using the shortcut, so name the pack.
-            self.showNotification(body: target.name)
+            self.showNotification(body: displayNames[target.id] ?? target.name)
         }
     }
 

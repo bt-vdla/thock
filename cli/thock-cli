@@ -17,7 +17,8 @@ usage() {
 Usage: thock-cli <command> [arguments]
 
 Soundpacks
-  packs [--json]                       list installed soundpacks (alias: ls)
+  packs [--json]                       list installed soundpacks with their source,
+                                       favourite, hidden and last-used state (alias: ls)
   use <name|uuid> [--brand <b>] [--author <a>]
                                        switch to a soundpack (alias: set-soundpack)
   import <path>... [--force] [--json]  import pack folders or .zip files (Thock, Mechvibes,
@@ -63,11 +64,15 @@ esac
 # Everything else is handled in Python: reading packs, quoting the pipe protocol and
 # waiting for results. -I keeps the user's environment and current folder out of it.
 exec python3 -I - "$SOUNDPACKS_DIR" "$PIPE" "$RESULTS_DIR" "$@" <<'PYTHON'
-import errno, json, os, re, stat, sys, time, uuid
+import errno, json, os, plistlib, re, stat, subprocess, sys, time, uuid
+from datetime import datetime, timezone
 
 SOUNDPACKS_DIR, PIPE, RESULTS_DIR = sys.argv[1:4]
 COMMAND, ARGS = sys.argv[4], sys.argv[5:]
 
+BUNDLE_ID = "dev.kamillobinski.Thock"
+# Written by RegistryManifestCache: the ids in the last registry manifest Thock fetched
+REGISTRY_CACHE = os.path.join(os.path.dirname(SOUNDPACKS_DIR.rstrip("/")), "registry-manifest-ids.json")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
 IMPORT_TIMEOUT = 120
 REMOVE_TIMEOUT = 30
@@ -80,10 +85,53 @@ def fail(message, code=1):
 
 # ─── Installed packs ──────────────────────────────────────────────────────────
 
+def user_states():
+    """Per-pack state Thock keeps in its defaults (SoundpackUserStateStore), by upper-case id."""
+    try:
+        out = subprocess.run(["/usr/bin/defaults", "export", BUNDLE_ID, "-"],
+                             capture_output=True, timeout=5)
+        prefs = plistlib.loads(out.stdout) if out.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException):
+        prefs = {}
+    raw = prefs.get("soundpackLibraryState") if isinstance(prefs, dict) else None
+    states = {}
+    if isinstance(raw, dict):
+        for key, entry in raw.items():
+            if isinstance(key, str) and UUID_RE.match(key) and isinstance(entry, dict):
+                states[key.upper()] = entry
+    return states
+
+
+def registry_ids():
+    try:
+        with open(REGISTRY_CACHE, encoding="utf-8") as f:
+            ids = json.load(f).get("ids", [])
+        return {str(i).upper() for i in ids}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+
+
+def iso_date(value):
+    """A plist date (naive UTC datetime) as ISO 8601, or None."""
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_date(iso):
+    if not iso:
+        return ""
+    when = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return when.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
 def installed_packs():
     packs = []
     if not os.path.isdir(SOUNDPACKS_DIR):
         return packs
+    states, registry = user_states(), registry_ids()
     for name in sorted(os.listdir(SOUNDPACKS_DIR)):
         config_path = os.path.join(SOUNDPACKS_DIR, name, "config.json")
         if not os.path.isfile(config_path):
@@ -94,14 +142,31 @@ def installed_packs():
             c = json.loads(raw)
             m = c["metadata"]
             source = c.get("source")
+            pack_id = c["id"]
+            state = states.get(pack_id.upper(), {})
+            renamed = state.get("displayName")
+            renamed = renamed.strip() if isinstance(renamed, str) and renamed.strip() else None
+            # Same order as SoundpackSourceKind.classify: registry, then imported, then custom
+            if pack_id.upper() in registry:
+                kind = "registry"
+            elif isinstance(source, dict):
+                kind = "imported"
+            else:
+                kind = "custom"
             packs.append({
-                "id": c["id"],
+                "id": pack_id,
                 "name": m["name"],
+                # The name Thock shows: the user's rename, or the pack's own name
+                "displayName": renamed or m["name"],
                 "brand": m["brand"],
                 "author": m["author"],
                 "category": m.get("category", "keyboard"),
-                # Packs made for Thock have no source; imported ones name the app
-                "source": source.get("format", "thock") if isinstance(source, dict) else "thock",
+                "source": kind,
+                # The app an imported pack was converted from; null for others
+                "format": source.get("format") if isinstance(source, dict) else None,
+                "favorite": state.get("favorite") is True,
+                "hidden": state.get("hidden") is True,
+                "lastUsed": iso_date(state.get("lastUsed")),
             })
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
@@ -110,10 +175,13 @@ def installed_packs():
 
 # Columns of `packs`, in order: (header, value). Add new pack attributes here.
 COLUMNS = [
-    ("NAME", lambda p: p["name"]),
+    ("NAME", lambda p: p["displayName"]),
     ("AUTHOR", lambda p: p["author"]),
     ("BRAND", lambda p: p["brand"]),
-    ("SOURCE", lambda p: p["source"]),
+    ("SOURCE", lambda p: p["source"] + (" (%s)" % p["format"] if p["format"] else "")),
+    ("FAV", lambda p: "yes" if p["favorite"] else ""),
+    ("HIDDEN", lambda p: "yes" if p["hidden"] else ""),
+    ("LAST USED", lambda p: local_date(p["lastUsed"])),
     ("ID", lambda p: p["id"]),
 ]
 
@@ -141,7 +209,7 @@ def cmd_packs(argv):
     for category, entries in sorted(by_category.items()):
         print(category.capitalize())
         print(row([h for h, _ in COLUMNS]))
-        for p in sorted(entries, key=lambda x: x["name"].lower()):
+        for p in sorted(entries, key=lambda x: x["displayName"].lower()):
             print(row([get(p) for _, get in COLUMNS]))
         print()
 
@@ -173,7 +241,7 @@ def resolve(query, brand, author):
         return None
     matches = [
         p for p in packs
-        if p["name"].lower() == query.lower()
+        if query.lower() in (p["name"].lower(), p["displayName"].lower())
         and (not brand or p["brand"].lower() == brand.lower())
         and (not author or p["author"].lower() == author.lower())
     ]

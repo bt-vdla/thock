@@ -150,3 +150,24 @@ inside the home folder or `/Volumes`. The pipe only runs the commands it knows
 
 Limits: archives may hold at most 2,000 files and 200 MB uncompressed; entries with absolute
 paths, `..` or symbolic links are refused before anything is extracted.
+
+## Managing the library
+
+`SoundpackLibraryStore` lists every installed pack with the user's state for it, kept in
+UserDefaults under `soundpackLibraryState` and keyed by pack UUID (`SoundpackUserStateStore`):
+`favorite`, `hidden`, `displayName` (a rename; the pack's own name is untouched) and
+`lastUsed` (set whenever a pack is applied). Every field is optional, so packs without an
+entry, and entries from older or newer versions, read back with defaults.
+
+- Hidden packs are left out of the menu bar (except the one in use) and skipped by the
+  next/previous soundpack shortcuts, but stay listed and selectable in settings.
+- Each pack has a source: `registry` (its id is in the registry manifest; the ids of the
+  last manifest fetched are cached in `registry-manifest-ids.json` so this works offline),
+  `imported` (its `config.json` has a `source`) or `custom` (a folder added by hand).
+- Deleting a registry pack uninstalls it (the registry can install it again); any other
+  pack is moved to the Trash.
+- Preview plays one key-down sample of a pack without making it current.
+
+`thock-cli packs` shows the same state: source (with the import format), favourite, hidden
+and last used. `--json` gives `source` (`registry`, `imported` or `custom`), `format`,
+`displayName`, `favorite`, `hidden` and `lastUsed` (ISO 8601, UTC) for each pack.

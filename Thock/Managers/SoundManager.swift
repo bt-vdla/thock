@@ -382,6 +382,32 @@ final class SoundManager {
         library.loadMouseSounds(for: soundpack, config: config)
     }
 
+    /// Plays one key-down sample of `soundpack` (see SoundpackPreview) through the normal
+    /// output, volume and mixer, without making it the current pack. The soundpack library
+    /// calls it to preview a pack. Decodes a file, so call it on `playbackQueue` (or use
+    /// `previewInBackground`). It is an explicit request, so auto-mute does not apply.
+    func playPreview(of soundpack: Soundpack, config: SoundpackConfig) {
+        guard let sound = SoundpackPreview.loadSound(for: soundpack, config: config) else {
+            Logger.audio.warning("No preview sample in soundpack: '\(soundpack.name)'")
+            return
+        }
+        audioLifecycleLock.lock()
+        defer { audioLifecycleLock.unlock() }
+        guard output.isReady, output.wakeForPlayback() else {
+            Logger.audio.warning("Preview blocked: audio system not ready")
+            return
+        }
+        enqueue(sound, pitchVariation: 0, latencyId: nil, position: nil,
+                source: soundpack.category == "mouse" ? .mouse : .keyboard)
+    }
+
+    /// Loads and plays a preview on the playback queue
+    static func previewInBackground(_ soundpack: Soundpack, config: SoundpackConfig) {
+        playbackQueue.async {
+            shared.playPreview(of: soundpack, config: config)
+        }
+    }
+
     /// Plays a sound for the specified mouse button event.
     /// - Parameter location: Cursor location in global CG coordinates, used for spatial audio
     func playMouseSound(for event: MouseButtonEvent, location: CGPoint? = nil) {

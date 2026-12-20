@@ -17,6 +17,7 @@ final class SoundpackEngine {
         SoundpackManager.shared.setCurrentKeyboardSoundpack(soundpack)
         SoundpackConfigManager.shared.loadConfig(for: soundpack)
         SoundEngine.shared.preloadSounds(for: soundpack)
+        SoundpackUserStateStore.shared.recordUse(of: soundpack.id)
         SettingsEngine.shared.refreshMenu()
     }
     
@@ -31,6 +32,7 @@ final class SoundpackEngine {
         if let config = SoundpackConfigManager.shared.getMouseConfig() {
             SoundEngine.shared.preloadMouseSounds(for: soundpack, config: config)
         }
+        SoundpackUserStateStore.shared.recordUse(of: soundpack.id)
         SettingsEngine.shared.refreshMenu()
     }
     
