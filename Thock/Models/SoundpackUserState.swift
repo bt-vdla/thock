@@ -224,6 +224,14 @@ struct RegistryManifestCache {
         guard let contents = try? decoder.decode(Contents.self, from: data) else { return [] }
         return Set(contents.ids)
     }
+
+    /// When the cache was last written, nil when there is none yet
+    func lastUpdated() -> Date? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode(Contents.self, from: data))?.updated
+    }
 }
 
 extension Notification.Name {

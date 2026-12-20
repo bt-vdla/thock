@@ -30,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, MenuBarControllerDelegate {
         }
         setupMenuBar()
         initializeAudio()
+        Task.detached(priority: .utility) { await SoundpackRegistryService.refreshRegistryIdsIfStale() }
 
         if #available(macOS 14.0, *), OnboardingWindowController.shared.shouldShowOnLaunch {
             OnboardingWindowController.shared.statusItemButton = statusBarItem.button

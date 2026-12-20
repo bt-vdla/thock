@@ -18,6 +18,24 @@ final class SoundpackRegistryService: ObservableObject {
         refreshInstalledIds()
     }
     
+    /// Refreshes the cached registry ids in the background when they are missing or a day
+    /// old, so packs installed from the registry show as such without opening Settings first.
+    nonisolated static func refreshRegistryIdsIfStale(cache: RegistryManifestCache = RegistryManifestCache(),
+                                                      maxAge: TimeInterval = 24 * 60 * 60) async {
+        if let updated = cache.lastUpdated(), Date().timeIntervalSince(updated) < maxAge { return }
+        do {
+            guard let url = URL(string: manifestURL) else { return }
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let manifest = try JSONDecoder().decode(SoundpackManifest.self, from: data)
+            cache.save(ids: Set(manifest.soundpacks.keyboard.map(\.id) + manifest.soundpacks.mouse.map(\.id)))
+            await MainActor.run {
+                NotificationCenter.default.post(name: .soundpackLibraryDidChange, object: nil)
+            }
+        } catch {
+            Logger.soundpacks.notice("Registry ids not refreshed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func fetchManifest() async {
         isLoading = true
         errorMessage = nil
