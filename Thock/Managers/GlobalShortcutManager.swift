@@ -49,20 +49,10 @@ class GlobalShortcutManager {
 
     private func handleCycleKeyboardSoundpack(_ direction: SoundpackCycle.Direction) {
         DispatchQueue.main.async {
-            // Re-read the installed packs on each press: packs can be added or
-            // removed while the app runs (registry installs, custom folder).
-            let installed = SoundpackDatabase().getSoundpacks(for: "keyboard")
-            let current = SoundpackEngine.shared.getCurrentKeyboardSoundpack()
-            // Hidden packs are left out of the menu, so the shortcuts skip them too
-            let states = SoundpackUserStateStore.shared
-            let displayNames = states.displayNames
-            guard let target = SoundpackCycle.step(from: current, in: installed, direction: direction,
-                                                   hidden: states.hiddenIds, displayNames: displayNames),
-                  target != current else { return }
-
-            SoundpackEngine.shared.applyKeyboard(soundpack: target)
+            guard let target = SoundpackEngine.shared.cycle("keyboard", direction: direction) else { return }
             // The user can't see the menu when using the shortcut, so name the pack.
-            self.showNotification(body: displayNames[target.id] ?? target.name)
+            let displayName = SoundpackUserStateStore.shared.state(for: target.id).displayName
+            self.showNotification(body: displayName ?? target.name)
         }
     }
 

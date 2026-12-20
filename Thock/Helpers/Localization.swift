@@ -4146,4 +4146,134 @@ struct L10n {
         case .polish: return "Brak dostępnych pakietów dźwięków"
         }
     }
+
+    // MARK: - Menu Bar Soundpack Picker
+
+    static var soundpackMenuRecent: String {
+        switch lang {
+        case .english: return "Recent"
+        case .spanish: return "Recientes"
+        case .french: return "Récents"
+        case .chinese: return "最近使用"
+        case .japanese: return "最近使ったもの"
+        case .german: return "Zuletzt verwendet"
+        case .vietnamese: return "Gần đây"
+        case .italian: return "Recenti"
+        case .portuguese: return "Recentes"
+        case .russian: return "Недавние"
+        case .polish: return "Ostatnie"
+        }
+    }
+
+    static var soundpackMenuAll: String {
+        switch lang {
+        case .english: return "All Soundpacks"
+        case .spanish: return "Todos los paquetes de sonido"
+        case .french: return "Tous les packs de sons"
+        case .chinese: return "全部音效包"
+        case .japanese: return "すべてのサウンドパック"
+        case .german: return "Alle Soundpakete"
+        case .vietnamese: return "Tất cả gói âm thanh"
+        case .italian: return "Tutti i pacchetti audio"
+        case .portuguese: return "Todos os pacotes de som"
+        case .russian: return "Все звуковые наборы"
+        case .polish: return "Wszystkie pakiety dźwięków"
+        }
+    }
+
+    static var soundpackMenuNone: String {
+        switch lang {
+        case .english: return "No soundpack"
+        case .spanish: return "Sin paquete de sonido"
+        case .french: return "Aucun pack de sons"
+        case .chinese: return "未选择音效包"
+        case .japanese: return "サウンドパックなし"
+        case .german: return "Kein Soundpaket"
+        case .vietnamese: return "Chưa có gói âm thanh"
+        case .italian: return "Nessun pacchetto audio"
+        case .portuguese: return "Nenhum pacote de som"
+        case .russian: return "Нет звукового набора"
+        case .polish: return "Brak pakietu dźwięków"
+        }
+    }
+
+    static var soundpackMenuNext: String {
+        switch lang {
+        case .english: return "Next Soundpack"
+        case .spanish: return "Siguiente paquete de sonido"
+        case .french: return "Pack de sons suivant"
+        case .chinese: return "下一个音效包"
+        case .japanese: return "次のサウンドパック"
+        case .german: return "Nächstes Soundpaket"
+        case .vietnamese: return "Gói âm thanh tiếp theo"
+        case .italian: return "Pacchetto audio successivo"
+        case .portuguese: return "Próximo pacote de som"
+        case .russian: return "Следующий звуковой набор"
+        case .polish: return "Następny pakiet dźwięków"
+        }
+    }
+
+    static var soundpackMenuPrevious: String {
+        switch lang {
+        case .english: return "Previous Soundpack"
+        case .spanish: return "Paquete de sonido anterior"
+        case .french: return "Pack de sons précédent"
+        case .chinese: return "上一个音效包"
+        case .japanese: return "前のサウンドパック"
+        case .german: return "Vorheriges Soundpaket"
+        case .vietnamese: return "Gói âm thanh trước"
+        case .italian: return "Pacchetto audio precedente"
+        case .portuguese: return "Pacote de som anterior"
+        case .russian: return "Предыдущий звуковой набор"
+        case .polish: return "Poprzedni pakiet dźwięków"
+        }
+    }
+
+    static var soundpackMenuImport: String {
+        switch lang {
+        case .english: return "Import Soundpack…"
+        case .spanish: return "Importar paquete de sonido…"
+        case .french: return "Importer un pack de sons…"
+        case .chinese: return "导入音效包…"
+        case .japanese: return "サウンドパックを読み込む…"
+        case .german: return "Soundpaket importieren …"
+        case .vietnamese: return "Nhập gói âm thanh…"
+        case .italian: return "Importa pacchetto audio…"
+        case .portuguese: return "Importar pacote de som…"
+        case .russian: return "Импортировать звуковой набор…"
+        case .polish: return "Importuj pakiet dźwięków…"
+        }
+    }
+
+    static var soundpackMenuManage: String {
+        switch lang {
+        case .english: return "Manage Soundpacks…"
+        case .spanish: return "Gestionar paquetes de sonido…"
+        case .french: return "Gérer les packs de sons…"
+        case .chinese: return "管理音效包…"
+        case .japanese: return "サウンドパックを管理…"
+        case .german: return "Soundpakete verwalten …"
+        case .vietnamese: return "Quản lý gói âm thanh…"
+        case .italian: return "Gestisci pacchetti audio…"
+        case .portuguese: return "Gerenciar pacotes de som…"
+        case .russian: return "Управление звуковыми наборами…"
+        case .polish: return "Zarządzaj pakietami dźwięków…"
+        }
+    }
+
+    static var soundpackMenuPreviewHint: String {
+        switch lang {
+        case .english: return "Hold Option (⌥) to preview"
+        case .spanish: return "Mantén Opción (⌥) para escuchar"
+        case .french: return "Maintenez Option (⌥) pour écouter"
+        case .chinese: return "按住 Option (⌥) 试听"
+        case .japanese: return "Option (⌥) を押したままで試聴"
+        case .german: return "Wahltaste (⌥) halten zum Anhören"
+        case .vietnamese: return "Giữ Option (⌥) để nghe thử"
+        case .italian: return "Tieni premuto Opzione (⌥) per ascoltare"
+        case .portuguese: return "Segure Option (⌥) para ouvir"
+        case .russian: return "Удерживайте Option (⌥) для прослушивания"
+        case .polish: return "Przytrzymaj Option (⌥), aby odsłuchać"
+        }
+    }
 }

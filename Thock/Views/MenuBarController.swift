@@ -1,8 +1,21 @@
 import Cocoa
+import KeyboardShortcuts
 import SwiftUI
+
+/// The pack in use per category, to notice when the soundpack pickers' check marks are stale
+private struct SoundpackMenuIds: Equatable {
+    let keyboard: UUID?
+    let mouse: UUID?
+}
 
 class MenuBarController {
     private var menu: NSMenu
+    /// The installed packs with their user state, for the soundpack pickers; reloaded on
+    /// library and state notifications rather than on every menu rebuild
+    @MainActor private lazy var soundpackLibrary = SoundpackLibraryStore(observeChanges: false)
+    /// The built soundpack pickers, nil when they need building again
+    private var soundpackMenuItems: [NSMenuItem]?
+    private var soundpackMenuIds: SoundpackMenuIds?
     private var statusBarItem: NSStatusItem
     private weak var delegate: MenuBarControllerDelegate?
     private var hasUpdate: Bool = false
@@ -64,13 +77,6 @@ class MenuBarController {
         
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleSettingsUpdate),
-            name: .soundpackLibraryDidChange,
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
             selector: #selector(handleAppStateUpdate),
             name: .appStateDidChange,
             object: nil
@@ -97,10 +103,10 @@ class MenuBarController {
             object: nil
         )
         
-        // Hiding or renaming a pack changes the soundpack submenus
+        // Favourites, hiding, renames and recents change the soundpack submenus
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleLibraryChange),
+            selector: #selector(handleLibraryStateChange),
             name: .soundpackUserStateDidChange,
             object: nil
         )
@@ -160,6 +166,7 @@ class MenuBarController {
     
     // MARK: - Menu Setup
     
+    @MainActor
     func setupMenu() {
         menu.removeAllItems()
         updateMenuBarIcon(for: AppEngine.shared.isEnabled())
@@ -259,83 +266,158 @@ class MenuBarController {
         menu.addItem(quitItem)
     }
     
-    /// Adds submenus for selecting keyboard and mouse soundpacks, each grouped by brand.
-    /// Packs the user hid are left out, except the one in use, so its check mark stays.
+    /// Adds the Keyboard and Mouse soundpack pickers. They are rebuilt only when the
+    /// library, the packs' user state, the current packs or the language change, and are
+    /// otherwise reused as they are, so a menu rebuild for other settings stays cheap.
+    @MainActor
     private func addSoundpacksMenu() {
-        let db = SoundpackDatabase()
-        let currentKeyboard = SoundpackEngine.shared.getCurrentKeyboardSoundpack()
-        let currentMouse = SoundpackEngine.shared.getCurrentMouseSoundpack()
-        let states = SoundpackUserStateStore.shared
-        let hidden = states.hiddenIds
-        let displayNames = states.displayNames
-        
-        func shown(_ category: String, current: Soundpack?) -> [Soundpack] {
-            db.getSoundpacks(for: category).filter { !hidden.contains($0.id) || $0 == current }
+        let currentIds = SoundpackMenuIds(
+            keyboard: SoundpackEngine.shared.getCurrentKeyboardSoundpack()?.id,
+            mouse: SoundpackEngine.shared.getCurrentMouseSoundpack()?.id
+        )
+        if soundpackMenuItems == nil || soundpackMenuIds != currentIds {
+            soundpackMenuItems = buildSoundpackMenuItems(currentIds: currentIds)
+            soundpackMenuIds = currentIds
         }
-        
-        addSoundpackSection(
-            label: L10n.keyboard,
-            soundpacks: shown("keyboard", current: currentKeyboard),
-            current: currentKeyboard,
-            displayNames: displayNames
-        )
-        
-        addSoundpackSection(
-            label: L10n.mouse,
-            soundpacks: shown("mouse", current: currentMouse),
-            current: currentMouse,
-            displayNames: displayNames
-        )
-        
-        menu.addItem(NSMenuItem.separator())
+        soundpackMenuItems?.forEach { menu.addItem($0) }
     }
-    
-    /// Lists packs by brand, then author, then display name: the order SoundpackCycle steps
-    /// through, so keep the two in step.
-    private func addSoundpackSection(label: String, soundpacks: [Soundpack], current: Soundpack?, displayNames: [UUID: String]) {
-        guard !soundpacks.isEmpty else { return }
-        
-        menu.addItem(createMenuLabel(label))
-        
-        let brands = Array(Set(soundpacks.map { $0.brand })).sorted()
-        for brand in brands {
-            let brandPacks = soundpacks.filter { $0.brand == brand }
-            guard !brandPacks.isEmpty else { continue }
-            
-            let subMenu = NSMenu()
-            var hasActive = false
-            
-            let authors = Array(Set(brandPacks.map { $0.author })).sorted()
-            for author in authors {
-                let authorPacks = SoundpackCycle.menuOrder(brandPacks.filter { $0.author == author }, displayNames: displayNames)
-                
-                if !author.isEmpty {
-                    subMenu.addItem(createMenuLabel("by \(author)"))
-                }
-                
-                for soundpack in authorPacks {
-                    let title = displayNames[soundpack.id] ?? soundpack.name
-                    let item = NSMenuItem(title: title, action: #selector(changeSoundpack(_:)), keyEquivalent: "")
-                    item.state = (soundpack == current) ? .on : .off
-                    item.representedObject = soundpack
-                    item.target = self
-                    if item.state == .on { hasActive = true }
-                    subMenu.addItem(item)
-                }
-                
-                subMenu.addItem(NSMenuItem.separator())
-            }
-            
-            let brandItem = NSMenuItem(title: brand, action: nil, keyEquivalent: "")
-            if hasActive {
-                brandItem.attributedTitle = NSAttributedString(
-                    string: brand,
-                    attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold)]
-                )
-            }
-            menu.addItem(brandItem)
-            menu.setSubmenu(subMenu, for: brandItem)
+
+    @MainActor
+    private func invalidateSoundpackMenus() {
+        soundpackMenuItems = nil
+    }
+
+    @MainActor
+    private func buildSoundpackMenuItems(currentIds: SoundpackMenuIds) -> [NSMenuItem] {
+        let items = soundpackLibrary.items
+        var result: [NSMenuItem] = []
+        let keyboard = SoundpackMenuModel(items: items, category: "keyboard", currentId: currentIds.keyboard)
+        result += soundpackPicker(label: L10n.keyboard, model: keyboard,
+                                  next: .nextKeyboardSoundpack, previous: .previousKeyboardSoundpack)
+        let mouse = SoundpackMenuModel(items: items, category: "mouse", currentId: currentIds.mouse)
+        // Keyboard is always offered (it holds Import and Manage); Mouse only once there is one
+        if !mouse.isEmpty {
+            result += soundpackPicker(label: L10n.mouse, model: mouse, next: nil, previous: nil)
         }
+        result.append(NSMenuItem.separator())
+        return result
+    }
+
+    /// A label and a submenu titled with the current pack: favourites, recent, every pack by
+    /// source (and brand), next/previous, Import and Manage
+    @MainActor
+    private func soundpackPicker(label: String, model: SoundpackMenuModel,
+                                 next: KeyboardShortcuts.Name?, previous: KeyboardShortcuts.Name?) -> [NSMenuItem] {
+        let subMenu = NSMenu()
+        
+        if !model.favorites.isEmpty {
+            subMenu.addItem(createMenuLabel(L10n.soundpackFilterFavorites))
+            addSoundpackItems(model.favorites, model: model, to: subMenu)
+        }
+        if !model.recent.isEmpty {
+            subMenu.addItem(createMenuLabel(L10n.soundpackMenuRecent))
+            addSoundpackItems(model.recent, model: model, to: subMenu)
+        }
+        
+        if !model.isEmpty {
+            if subMenu.numberOfItems > 0 { subMenu.addItem(NSMenuItem.separator()) }
+            subMenu.addItem(createMenuLabel(L10n.soundpackMenuAll))
+            for group in model.groups {
+                subMenu.addItem(groupMenuItem(group, model: model))
+            }
+            subMenu.addItem(NSMenuItem.separator())
+            subMenu.addItem(cycleMenuItem(title: L10n.soundpackMenuNext, category: model.category,
+                                          direction: .next, shortcut: next))
+            subMenu.addItem(cycleMenuItem(title: L10n.soundpackMenuPrevious, category: model.category,
+                                          direction: .previous, shortcut: previous))
+            subMenu.addItem(NSMenuItem(title: L10n.soundpackMenuPreviewHint, action: nil, keyEquivalent: "").disabled())
+        }
+        
+        if subMenu.numberOfItems > 0 { subMenu.addItem(NSMenuItem.separator()) }
+        let importItem = NSMenuItem(title: L10n.soundpackMenuImport, action: #selector(importSoundpack), keyEquivalent: "")
+        importItem.target = self
+        subMenu.addItem(importItem)
+        let manageItem = NSMenuItem(title: L10n.soundpackMenuManage, action: #selector(manageSoundpacks), keyEquivalent: "")
+        manageItem.target = self
+        subMenu.addItem(manageItem)
+        
+        let title: String
+        if let current = model.current {
+            title = current.displayName
+        } else {
+            title = model.isEmpty ? L10n.soundpackNoneAvailable : L10n.soundpackMenuNone
+        }
+        let pickerItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        pickerItem.submenu = subMenu
+        return [createMenuLabel(label), pickerItem]
+    }
+
+    /// One source's packs, split into brand submenus when the group is large
+    @MainActor
+    private func groupMenuItem(_ group: SoundpackMenuModel.Group, model: SoundpackMenuModel) -> NSMenuItem {
+        let subMenu = NSMenu()
+        for brand in group.brands {
+            let brandMenu = NSMenu()
+            addSoundpackItems(brand.items, model: model, to: brandMenu)
+            let brandItem = NSMenuItem(title: brand.name, action: nil, keyEquivalent: "")
+            if model.contains(current: brand) { brandItem.state = .mixed }
+            brandItem.submenu = brandMenu
+            subMenu.addItem(brandItem)
+        }
+        if !group.brands.isEmpty && !group.items.isEmpty {
+            subMenu.addItem(NSMenuItem.separator())
+        }
+        addSoundpackItems(group.items, model: model, to: subMenu)
+        
+        let groupItem = NSMenuItem(title: "\(Self.title(for: group.source)) (\(group.count))", action: nil, keyEquivalent: "")
+        if model.contains(current: group) { groupItem.state = .mixed }
+        groupItem.submenu = subMenu
+        return groupItem
+    }
+
+    private static func title(for source: SoundpackSourceKind) -> String {
+        switch source {
+        case .registry: return L10n.soundpackFilterRegistry
+        case .imported: return L10n.soundpackFilterImported
+        case .custom: return L10n.soundpackFilterFolder
+        }
+    }
+
+    /// Adds a select item per pack, each followed by an Option-key alternate that previews it
+    @MainActor
+    private func addSoundpackItems(_ items: [SoundpackLibraryItem], model: SoundpackMenuModel, to subMenu: NSMenu) {
+        for pack in items {
+            let item = NSMenuItem(title: pack.displayName, action: #selector(changeSoundpack(_:)), keyEquivalent: "")
+            item.keyEquivalentModifierMask = []
+            item.state = model.isCurrent(pack) ? .on : .off
+            item.representedObject = pack.id
+            item.target = self
+            if !pack.author.isEmpty { item.toolTip = L10n.soundpackByAuthor(pack.author) }
+            subMenu.addItem(item)
+            
+            let preview = NSMenuItem(title: L10n.soundpackPreviewNamed(pack.displayName),
+                                     action: #selector(previewSoundpack(_:)), keyEquivalent: "")
+            preview.keyEquivalentModifierMask = [.option]
+            preview.isAlternate = true
+            preview.representedObject = pack.id
+            preview.target = self
+            subMenu.addItem(preview)
+        }
+    }
+
+    @MainActor
+    private func cycleMenuItem(title: String, category: String, direction: SoundpackCycle.Direction,
+                               shortcut: KeyboardShortcuts.Name?) -> NSMenuItem {
+        let item = NSMenuItem(
+            title: title,
+            action: direction == .next ? #selector(nextSoundpack(_:)) : #selector(previousSoundpack(_:)),
+            keyEquivalent: ""
+        )
+        item.representedObject = category
+        item.target = self
+        // Shows the user's global shortcut, if any, and follows changes to it
+        if let shortcut { item.setShortcut(for: shortcut) }
+        return item
     }
     
     // MARK: - Menu Creation Helpers
@@ -606,12 +688,24 @@ class MenuBarController {
     
     @objc private func handleLanguageChange() {
         DispatchQueue.main.async {
+            self.invalidateSoundpackMenus()
             self.setupMenu()
         }
     }
     
+    /// Packs were installed, imported or removed
     @objc private func handleLibraryChange() {
         DispatchQueue.main.async {
+            self.soundpackLibrary.reload()
+            self.invalidateSoundpackMenus()
+            self.setupMenu()
+        }
+    }
+    
+    @objc private func handleLibraryStateChange() {
+        DispatchQueue.main.async {
+            self.soundpackLibrary.reloadStates()
+            self.invalidateSoundpackMenus()
             self.setupMenu()
         }
     }
@@ -685,13 +779,38 @@ class MenuBarController {
         }
     }
     
+    @MainActor
     @objc private func changeSoundpack(_ sender: NSMenuItem) {
-        guard let soundpack = sender.representedObject as? Soundpack else { return }
-        if soundpack.category == "mouse" {
-            SettingsEngine.shared.selectMouseSoundpack(soundpack)
-        } else {
-            SettingsEngine.shared.selectKeyboardSoundpack(soundpack)
-        }
+        guard let id = sender.representedObject as? UUID, let item = soundpackLibrary.item(id: id) else { return }
+        soundpackLibrary.select(item)
+    }
+    
+    @MainActor
+    @objc private func previewSoundpack(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID, let item = soundpackLibrary.item(id: id) else { return }
+        soundpackLibrary.preview(item)
+    }
+    
+    @MainActor
+    @objc private func nextSoundpack(_ sender: NSMenuItem) {
+        guard let category = sender.representedObject as? String else { return }
+        SoundpackEngine.shared.cycle(category, direction: .next)
+    }
+    
+    @MainActor
+    @objc private func previousSoundpack(_ sender: NSMenuItem) {
+        guard let category = sender.representedObject as? String else { return }
+        SoundpackEngine.shared.cycle(category, direction: .previous)
+    }
+    
+    @MainActor
+    @objc private func importSoundpack() {
+        SoundpackImportRequest.request()
+    }
+    
+    @MainActor
+    @objc private func manageSoundpacks() {
+        SettingsWindowPresenter.show(tab: .soundpacks)
     }
     
     @objc private func quitApp() {

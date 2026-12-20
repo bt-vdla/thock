@@ -38,3 +38,28 @@ enum SoundpackImportPicker {
         }
     }
 }
+
+/// "Import Soundpack…" from the menu bar: opens Settings → Soundpacks, which then shows the
+/// import panel, so menu imports get the same duplicate checks and result banner.
+/// The request is kept until the soundpacks pane takes it, whether that pane is already
+/// open (it gets `.soundpackImportRequested`) or appears later (it checks on appear).
+@MainActor
+enum SoundpackImportRequest {
+    private static var isPending = false
+
+    static func request() {
+        isPending = true
+        SettingsWindowPresenter.show(tab: .soundpacks)
+        NotificationCenter.default.post(name: .soundpackImportRequested, object: nil)
+    }
+
+    /// True once per request, for the pane that handles it
+    static func take() -> Bool {
+        defer { isPending = false }
+        return isPending
+    }
+}
+
+extension Notification.Name {
+    static let soundpackImportRequested = Notification.Name("soundpackImportRequested")
+}

@@ -167,6 +167,13 @@ entry, and entries from older or newer versions, read back with defaults.
 - Deleting a registry pack uninstalls it (the registry can install it again); any other
   pack is moved to the Trash.
 - Preview plays one key-down sample of a pack without making it current.
+- The menu bar has one picker per category (`SoundpackMenuModel`), titled with the pack in
+  use: favourites, the last 5 packs used (favourites left out), then every pack by source
+  (Registry, Imported, Folder), split into brand submenus when a source has more than 12.
+  Holding Option turns each pack item into a preview. Next/Previous (with the keyboard
+  shortcuts shown), Import Soundpack… and Manage Soundpacks… (Settings → Soundpacks) follow.
+  The pickers are rebuilt only when the library, the packs' state, the current pack or the
+  language changes.
 
 `thock-cli packs` shows the same state: source (with the import format), favourite, hidden
 and last used. `--json` gives `source` (`registry`, `imported` or `custom`), `format`,

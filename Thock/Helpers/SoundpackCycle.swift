@@ -4,7 +4,7 @@
 // Called by GlobalShortcutManager. Pure functions only (no file system, no
 // singletons) so ThockTests can cover the ordering.
 //
-// The order must match the menu bar list in MenuBarController.addSoundpackSection
+// The order must match the menu bar list (SoundpackMenuModel.menuOrder)
 // (brand, then author, then display name), so a shortcut press moves to the item the
 // user sees next in the menu. If you change the menu sort, change menuOrder too.
 //

@@ -5,13 +5,18 @@ import SwiftUI
 /// by reopening the app (Finder, Spotlight, Launchpad, `open -a Thock`) and by
 /// `thock-cli show-settings`, so settings stay reachable with the menu bar icon hidden.
 enum SettingsWindowPresenter {
-    static func show() {
+    /// - Parameter tab: the pane to show; nil keeps the open window's pane (or General)
+    static func show(tab: SettingsTab? = nil) {
         if let existingWindow = NSApplication.shared.windows.first(where: { $0.contentView is NSHostingView<SettingsView> }) {
+            if let tab {
+                NotificationCenter.default.post(name: .settingsTabRequested, object: nil,
+                                                userInfo: [SettingsTab.userInfoKey: tab.rawValue])
+            }
             bringForward(existingWindow)
             return
         }
         
-        let settingsView = SettingsView()
+        let settingsView = SettingsView(initialTab: tab ?? .general)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -40,4 +45,10 @@ enum SettingsWindowPresenter {
         }
         window.orderFrontRegardless()
     }
+}
+
+extension Notification.Name {
+    /// Asks the open settings window to show a pane; `userInfo[SettingsTab.userInfoKey]`
+    /// holds the tab's raw value
+    static let settingsTabRequested = Notification.Name("settingsTabRequested")
 }

@@ -10,6 +10,9 @@ enum SettingsTab: String, CaseIterable {
     case utilities
     case keyOverlay
     
+    /// Key of the tab's raw value in a `.settingsTabRequested` notification
+    static let userInfoKey = "tab"
+
     var localizedName: String {
         switch self {
         case .general: return L10n.general
@@ -46,9 +49,13 @@ struct SidebarModifier: ViewModifier {
 }
 
 struct SettingsView: View {
-    @State private var selectedTab: SettingsTab = .general
+    @State private var selectedTab: SettingsTab
     @State private var columnVisibility: NavigationSplitViewVisibility = .doubleColumn
     @State private var refreshID = UUID()
+
+    init(initialTab: SettingsTab = .general) {
+        _selectedTab = State(initialValue: initialTab)
+    }
     
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -88,6 +95,12 @@ struct SettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .languageDidChange)) { _ in
             refreshID = UUID()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .settingsTabRequested)) { notification in
+            if let raw = notification.userInfo?[SettingsTab.userInfoKey] as? String,
+               let tab = SettingsTab(rawValue: raw) {
+                selectedTab = tab
+            }
         }
     }
 }

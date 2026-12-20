@@ -56,6 +56,10 @@ struct SoundpacksSettingsView: View {
             service.refreshInstalledIds()
             service.refreshCustomSoundpacks()
         }
+        .onAppear(perform: handleImportRequest)
+        .onReceive(NotificationCenter.default.publisher(for: .soundpackImportRequested)) { _ in
+            handleImportRequest()
+        }
         .alert(L10n.soundpackRename, isPresented: isPresented($renaming)) {
             TextField(renaming?.soundpack.name ?? "", text: $renameText)
             Button(L10n.soundpackRename) {
@@ -205,6 +209,15 @@ struct SoundpacksSettingsView: View {
             } else {
                 importSummary = summary
             }
+        }
+    }
+
+    /// Runs an import asked for from the menu bar. Deferred a turn so the open panel does
+    /// not run modally inside a view update.
+    private func handleImportRequest() {
+        guard SoundpackImportRequest.take() else { return }
+        DispatchQueue.main.async {
+            importURLs(SoundpackImportPicker.chooseURLs())
         }
     }
 
