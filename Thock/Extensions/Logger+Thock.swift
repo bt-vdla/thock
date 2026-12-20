@@ -29,6 +29,9 @@ extension Logger {
     /// Soundpack importing and duplicate detection
     static let soundpacks = Logger(subsystem: subsystem, category: "soundpacks")
     
+    /// Commands from thock-cli over the named pipe
+    static let cli = Logger(subsystem: subsystem, category: "cli")
+
     /// UI-related logging (views, user interactions)
     static let ui = Logger(subsystem: subsystem, category: "ui")
 }

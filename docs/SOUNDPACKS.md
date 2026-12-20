@@ -136,5 +136,17 @@ of one pack's samples have a twin in the other whose peak normalised cross-corre
 Fingerprints are cached in each pack's `fingerprint.json` and recomputed when its
 `config.json` changes. An import can be forced past the check.
 
+### From the command line
+
+`thock-cli import <path>... [--force] [--json]` runs the same importer in the running app,
+off the main thread. The CLI sends `import <request-id> [--force] <path>...` over
+`~/Library/Application Support/thock/thock.pipe` (each token double-quoted, with `\"`, `\\`
+and `\n` escapes) and waits up to 120 s for the app to write
+`~/Library/Application Support/Thock/cli-results/<request-id>.json`, a report with one
+`imported`, `duplicate` or `skipped` entry (with a `reason` code) per path. The request id
+must be a UUID, and paths are refused unless they resolve, links included, to somewhere
+inside the home folder or `/Volumes`. The pipe only runs the commands it knows
+(`PipeCommandParser.allowedCommands`).
+
 Limits: archives may hold at most 2,000 files and 200 MB uncompressed; entries with absolute
 paths, `..` or symbolic links are refused before anything is extracted.

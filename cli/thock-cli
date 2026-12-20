@@ -5,173 +5,374 @@
 
 # ─── Config ───────────────────────────────────────────────────────────────────
 
-SOUNDPACKS_DIR="$HOME/Library/Application Support/Thock/Soundpacks"
+SUPPORT_DIR="$HOME/Library/Application Support/Thock"
+SOUNDPACKS_DIR="$SUPPORT_DIR/Soundpacks"
+RESULTS_DIR="$SUPPORT_DIR/cli-results"
 PIPE="$HOME/Library/Application Support/thock/thock.pipe"
 
-# ─── ls ───────────────────────────────────────────────────────────────────────
+# ─── Help ─────────────────────────────────────────────────────────────────────
 
-if [[ "$1" == "ls" ]]; then
-  if [[ ! -d "$SOUNDPACKS_DIR" ]]; then
-    echo "No soundpacks directory found at: $SOUNDPACKS_DIR"
+usage() {
+  cat <<'EOF'
+Usage: thock-cli <command> [arguments]
+
+Soundpacks
+  packs [--json]                       list installed soundpacks (alias: ls)
+  use <name|uuid> [--brand <b>] [--author <a>]
+                                       switch to a soundpack (alias: set-soundpack)
+  import <path>... [--force] [--json]  import pack folders or .zip files (Thock, Mechvibes,
+                                       WayClick, LeanType, Clackety); --force imports a pack
+                                       even if it sounds like one already installed
+  remove <name|uuid> [--brand <b>] [--author <a>]
+                                       remove an installed soundpack (moved to the Trash)
+
+App
+  set-enabled true|false               turn sounds on or off
+  show-settings                        open the settings window (also: open Thock again)
+  set-menu-bar-icon visible|hidden     show or hide the menu bar icon
+  help                                 show this help
+
+Thock must be running. import and remove wait for Thock's answer (import up to 120 s)
+and exit with a non-zero status if anything failed. Paths outside your home folder and
+/Volumes are refused.
+EOF
+}
+
+case "$1" in
+  ""|help|-h|--help)
+    usage
     exit 0
-  fi
-
-  JSON_OUTPUT=false
-  [[ "$2" == "--json" ]] && JSON_OUTPUT=true
-
-  python3 - "$SOUNDPACKS_DIR" "$JSON_OUTPUT" <<'EOF'
-import json, os, re, sys
-
-directory = sys.argv[1]
-as_json = sys.argv[2] == "true"
-soundpacks = []
-
-for name in os.listdir(directory):
-    config_path = os.path.join(directory, name, "config.json")
-    if not os.path.isfile(config_path):
-        continue
-    with open(config_path) as f:
-        raw = re.sub(r",\s*([}\]])", r"\1", f.read())
-    try:
-        c = json.loads(raw)
-        m = c["metadata"]
-        soundpacks.append({
-            "id": c["id"],
-            "name": m["name"],
-            "brand": m["brand"],
-            "author": m["author"],
-            "category": m["category"],
-        })
-    except (json.JSONDecodeError, KeyError):
-        continue
-
-if as_json:
-    print(json.dumps(soundpacks, indent=2))
-else:
-    if not soundpacks:
-        print("No soundpacks installed.")
-    else:
-        by_category = {}
-        for s in soundpacks:
-            by_category.setdefault(s["category"], []).append(s)
-
-        name_width = max(len(s["name"]) for s in soundpacks)
-        author_width = max(len(s["author"]) for s in soundpacks)
-
-        for category, entries in sorted(by_category.items()):
-            print(f"{category.capitalize()}")
-            for s in sorted(entries, key=lambda x: x["name"]):
-                name = s["name"].ljust(name_width)
-                author = f"by {s['author']}".ljust(author_width + 3)
-                print(f"  {name}  {author}  {s['id']}")
-            print()
-EOF
-  exit 0
-fi
-
-# ─── set-soundpack (name or UUID) ─────────────────────────────────────────────
-
-if [[ "$1" == "set-soundpack" ]]; then
-  if [[ -z "$2" ]]; then
-    echo "Usage: thock-cli set-soundpack <name|uuid> [--brand <brand>] [--author <author>]"
-    exit 1
-  fi
-
-  INPUT="$2"
-  FILTER_BRAND=""
-  FILTER_AUTHOR=""
-
-  shift 2
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --brand)  FILTER_BRAND="$2";  shift 2 ;;
-      --author) FILTER_AUTHOR="$2"; shift 2 ;;
-      *) shift ;;
-    esac
-  done
-
-  UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-  if [[ "$INPUT" =~ $UUID_REGEX ]]; then
-    RESOLVED_UUID="$INPUT"
-  else
-    RESOLVED_UUID=$(python3 - "$SOUNDPACKS_DIR" "$INPUT" "$FILTER_BRAND" "$FILTER_AUTHOR" <<'EOF'
-import json, os, re, sys
-
-directory, query, brand, author = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-matches = []
-
-for name in os.listdir(directory):
-    config_path = os.path.join(directory, name, "config.json")
-    if not os.path.isfile(config_path):
-        continue
-    with open(config_path) as f:
-        raw = re.sub(r",\s*([}\]])", r"\1", f.read())
-    try:
-        c = json.loads(raw)
-        m = c["metadata"]
-    except (json.JSONDecodeError, KeyError):
-        continue
-    if m["name"].lower() != query.lower():
-        continue
-    if brand and m.get("brand", "").lower() != brand.lower():
-        continue
-    if author and m.get("author", "").lower() != author.lower():
-        continue
-    matches.append(c["id"])
-
-if len(matches) == 1:
-    print(matches[0])
-elif len(matches) > 1:
-    print("ERROR:ambiguous")
-else:
-    print("ERROR:notfound")
-EOF
-    )
-
-    if [[ "$RESOLVED_UUID" == "ERROR:ambiguous" ]]; then
-      echo "Error: multiple soundpacks match '$INPUT'. Use --brand or --author to narrow it down."
-      exit 1
-    elif [[ "$RESOLVED_UUID" == "ERROR:notfound" ]]; then
-      echo "Error: no soundpack found matching '$INPUT'."
-      exit 1
+    ;;
+  show-settings)
+    # Ask LaunchServices to reopen Thock first. The reopen is requested from the terminal
+    # in front, so macOS lets Thock come forward; a window opened over the pipe by a
+    # background app can end up behind the terminal on macOS 14 and later.
+    if [[ $# -eq 1 ]] && open -b dev.kamillobinski.Thock 2>/dev/null; then
+      exit 0
     fi
-  fi
-
-  if [[ ! -p "$PIPE" ]]; then
-    echo "Error: Thock pipe not found at: $PIPE"
-    echo "Make sure Thock is running and has created the named pipe."
+    ;;
+  packs|ls|use|set-soundpack|import|remove|set-enabled|set-menu-bar-icon) ;;
+  *)
+    echo "Error: unknown command '$1'." >&2
+    echo >&2
+    usage >&2
     exit 1
-  fi
+    ;;
+esac
 
-  echo "\"set-soundpack\" \"$RESOLVED_UUID\"" > "$PIPE"
-  exit 0
-fi
+# Everything else is handled in Python: reading packs, quoting the pipe protocol and
+# waiting for results. -I keeps the user's environment and current folder out of it.
+exec python3 -I - "$SOUNDPACKS_DIR" "$PIPE" "$RESULTS_DIR" "$@" <<'PYTHON'
+import errno, json, os, re, stat, sys, time, uuid
 
-# ─── Pipe commands ────────────────────────────────────────────────────────────
-#
-#   set-enabled true|false             turn sounds on or off
-#   show-settings                      open the settings window (also: open Thock again)
-#   set-menu-bar-icon visible|hidden   show or hide the menu bar icon
+SOUNDPACKS_DIR, PIPE, RESULTS_DIR = sys.argv[1:4]
+COMMAND, ARGS = sys.argv[4], sys.argv[5:]
 
-if [[ ! -p "$PIPE" ]]; then
-  echo "Error: Thock pipe not found at: $PIPE"
-  echo "Make sure Thock is running and has created the named pipe."
-  exit 1
-fi
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
+IMPORT_TIMEOUT = 120
+REMOVE_TIMEOUT = 30
 
-# show-settings: ask LaunchServices to reopen Thock first. The reopen is requested from the
-# terminal in front, so macOS lets Thock come forward; a window opened over the pipe by a
-# background app can end up behind the terminal on macOS 14 and later.
-if [[ "$1" == "show-settings" && $# -eq 1 ]]; then
-  if open -b dev.kamillobinski.Thock 2>/dev/null; then
-    exit 0
-  fi
-fi
 
-COMMAND=""
-for arg in "$@"; do
-  escaped_arg="${arg//\"/\\\"}"
-  COMMAND+="\"$escaped_arg\" "
-done
+def fail(message, code=1):
+    print("Error: " + message, file=sys.stderr)
+    sys.exit(code)
 
-echo "${COMMAND%% }" > "$PIPE"
+
+# ─── Installed packs ──────────────────────────────────────────────────────────
+
+def installed_packs():
+    packs = []
+    if not os.path.isdir(SOUNDPACKS_DIR):
+        return packs
+    for name in sorted(os.listdir(SOUNDPACKS_DIR)):
+        config_path = os.path.join(SOUNDPACKS_DIR, name, "config.json")
+        if not os.path.isfile(config_path):
+            continue
+        try:
+            with open(config_path, encoding="utf-8") as f:
+                raw = re.sub(r",\s*([}\]])", r"\1", f.read())
+            c = json.loads(raw)
+            m = c["metadata"]
+            source = c.get("source")
+            packs.append({
+                "id": c["id"],
+                "name": m["name"],
+                "brand": m["brand"],
+                "author": m["author"],
+                "category": m.get("category", "keyboard"),
+                # Packs made for Thock have no source; imported ones name the app
+                "source": source.get("format", "thock") if isinstance(source, dict) else "thock",
+            })
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return packs
+
+
+# Columns of `packs`, in order: (header, value). Add new pack attributes here.
+COLUMNS = [
+    ("NAME", lambda p: p["name"]),
+    ("AUTHOR", lambda p: p["author"]),
+    ("BRAND", lambda p: p["brand"]),
+    ("SOURCE", lambda p: p["source"]),
+    ("ID", lambda p: p["id"]),
+]
+
+
+def cmd_packs(argv):
+    packs = installed_packs()
+    if "--json" in argv:
+        print(json.dumps(packs, indent=2))
+        return
+    if not packs:
+        if not os.path.isdir(SOUNDPACKS_DIR):
+            print("No soundpacks directory found at: " + SOUNDPACKS_DIR)
+        else:
+            print("No soundpacks installed.")
+        return
+
+    widths = [max([len(h)] + [len(str(get(p))) for p in packs]) for h, get in COLUMNS]
+
+    def row(values):
+        return "  " + "  ".join(str(v).ljust(w) for v, w in zip(values, widths)).rstrip()
+
+    by_category = {}
+    for p in packs:
+        by_category.setdefault(p["category"], []).append(p)
+    for category, entries in sorted(by_category.items()):
+        print(category.capitalize())
+        print(row([h for h, _ in COLUMNS]))
+        for p in sorted(entries, key=lambda x: x["name"].lower()):
+            print(row([get(p) for _, get in COLUMNS]))
+        print()
+
+
+def split_filters(argv):
+    """Returns (positional, brand, author) from `<query> [--brand b] [--author a]`."""
+    positional, brand, author = [], "", ""
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--brand", "--author") and i + 1 < len(argv):
+            if argv[i] == "--brand":
+                brand = argv[i + 1]
+            else:
+                author = argv[i + 1]
+            i += 2
+            continue
+        positional.append(argv[i])
+        i += 1
+    return positional, brand, author
+
+
+def resolve(query, brand, author):
+    """The installed pack a name or UUID names, or exits with an error."""
+    packs = installed_packs()
+    if UUID_RE.match(query):
+        for p in packs:
+            if p["id"].lower() == query.lower():
+                return p
+        return None
+    matches = [
+        p for p in packs
+        if p["name"].lower() == query.lower()
+        and (not brand or p["brand"].lower() == brand.lower())
+        and (not author or p["author"].lower() == author.lower())
+    ]
+    if len(matches) > 1:
+        fail("multiple soundpacks match '%s'. Use --brand or --author, or the UUID from "
+             "'thock-cli packs', to narrow it down." % query)
+    if not matches:
+        fail("no soundpack found matching '%s'." % query)
+    return matches[0]
+
+
+# ─── Pipe ─────────────────────────────────────────────────────────────────────
+
+def quote(token):
+    """One token of the pipe protocol (PipeCommandParser.tokenize reads it back)."""
+    escaped = token.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return '"' + escaped + '"'
+
+
+def send(tokens):
+    try:
+        is_pipe = stat.S_ISFIFO(os.stat(PIPE).st_mode)
+    except OSError:
+        is_pipe = False
+    if not is_pipe:
+        fail("Thock pipe not found at: %s\nMake sure Thock is running and has created the "
+             "named pipe." % PIPE)
+
+    data = (" ".join(quote(t) for t in tokens) + "\n").encode("utf-8")
+    # Thock reopens the pipe after every command, so retry briefly while it has no reader
+    deadline = time.monotonic() + 3
+    while True:
+        try:
+            fd = os.open(PIPE, os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as e:
+            if e.errno == errno.ENXIO and time.monotonic() < deadline:
+                time.sleep(0.05)
+                continue
+            if e.errno == errno.ENXIO:
+                fail("Thock is not running.")
+            fail("could not open the Thock pipe: %s" % e.strerror)
+    try:
+        os.set_blocking(fd, True)
+        while data:
+            data = data[os.write(fd, data):]
+    finally:
+        os.close(fd)
+
+
+def wait_for_result(request_id, timeout):
+    path = os.path.join(RESULTS_DIR, request_id + ".json")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    report = json.load(f)
+            except (OSError, ValueError):
+                time.sleep(0.1)
+                continue
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return report
+        time.sleep(0.2)
+    fail("no answer from Thock after %d s. Is it running, and up to date?" % timeout)
+
+
+# ─── Commands ─────────────────────────────────────────────────────────────────
+
+REASONS = {
+    "outside_allowed_folders": "outside your home folder and /Volumes",
+    "not_found": "no such file or folder",
+    "unrecognized_format": "not a Thock, Mechvibes, WayClick or LeanType pack",
+    "invalid_config": "the pack's configuration could not be read",
+    "archive_too_large": "the archive expands to more than 200 MB",
+    "too_many_files": "the pack holds more than 2,000 files",
+    "unsafe_archive_entry": "the archive has an absolute path, '..' or a link",
+    "extraction_failed": "the archive could not be extracted",
+    "no_playable_sounds": "none of the pack's sounds could be decoded",
+    "write_failed": "the pack could not be saved",
+    "error": "the import failed",
+}
+
+FILE_REASONS = {
+    "missing": "missing",
+    "undecodable": "could not be decoded",
+    "unsafePath": "points outside the pack",
+    "silent": "silent",
+    "outOfRange": "past the end of the audio",
+}
+
+WARNINGS = {
+    "unmapped_keys": "keys with no Thock name play the default sound",
+    "license_unknown": "no licence found, recorded as Unknown",
+    "id_reassigned": "the pack's id was taken, so it got a new one",
+    "additional_packs_ignored": "more packs in the archive were ignored",
+}
+
+
+def describe_warning(code):
+    key, _, detail = code.partition(": ")
+    text = WARNINGS.get(key, key)
+    return text + (": " + detail if detail else "")
+
+
+def cmd_import(argv):
+    force = as_json = False
+    paths = []
+    options_done = False
+    for arg in argv:
+        if not options_done and arg == "--":
+            options_done = True
+        elif not options_done and arg == "--force":
+            force = True
+        elif not options_done and arg == "--json":
+            as_json = True
+        else:
+            paths.append(arg)
+    if not paths:
+        fail("usage: thock-cli import <path>... [--force] [--json]", 2)
+
+    request_id = str(uuid.uuid4()).upper()
+    absolute = [os.path.abspath(os.path.expanduser(p)) for p in paths]
+    send(["import", request_id] + (["--force"] if force else []) + absolute)
+    report = wait_for_result(request_id, IMPORT_TIMEOUT)
+
+    if as_json:
+        print(json.dumps(report, indent=2))
+        sys.exit(0 if report.get("ok") else 1)
+
+    for entry in report.get("results", []):
+        status, path = entry.get("status"), entry.get("path", "")
+        if status == "imported":
+            pack = entry.get("pack", {})
+            print('imported   "%s" by %s (%s, %s)' % (pack.get("name"), pack.get("author"),
+                                                      entry.get("format"), pack.get("id")))
+        elif status == "duplicate":
+            dup = entry.get("duplicateOf", {})
+            print('duplicate  %s: sounds like installed pack "%s" (%d%% match); '
+                  "use --force to import it anyway"
+                  % (path, dup.get("name"), round(100 * entry.get("similarity", 1))))
+        else:
+            reason = entry.get("reason", "error")
+            text = REASONS.get(reason, reason)
+            if entry.get("detail"):
+                text += " (%s)" % entry["detail"]
+            print("skipped    %s: %s" % (path, text))
+        for skipped in entry.get("skippedFiles", []):
+            print("  skipped file %s: %s" % (skipped.get("path"),
+                                             FILE_REASONS.get(skipped.get("reason"), skipped.get("reason"))))
+        for warning in entry.get("warnings", []):
+            print("  note: " + describe_warning(warning))
+    sys.exit(0 if report.get("ok") else 1)
+
+
+def cmd_remove(argv):
+    positional, brand, author = split_filters(argv)
+    if len(positional) != 1:
+        fail("usage: thock-cli remove <name|uuid> [--brand <brand>] [--author <author>]", 2)
+    pack = resolve(positional[0], brand, author)
+    if pack is None:
+        fail("no soundpack found matching '%s'." % positional[0])
+
+    request_id = str(uuid.uuid4()).upper()
+    send(["remove", request_id, pack["id"]])
+    report = wait_for_result(request_id, REMOVE_TIMEOUT)
+    status = report.get("status")
+    if status == "removed":
+        print('Removed "%s" (moved to the Trash).' % pack["name"])
+    elif status == "not_found":
+        fail('Thock has no installed soundpack "%s".' % pack["name"])
+    else:
+        fail('could not remove "%s": %s' % (pack["name"], report.get("detail", "unknown error")))
+
+
+def cmd_use(argv):
+    positional, brand, author = split_filters(argv)
+    if len(positional) != 1:
+        fail("usage: thock-cli use <name|uuid> [--brand <brand>] [--author <author>]", 2)
+    query = positional[0]
+    if UUID_RE.match(query):
+        # Thock checks the id itself, so a pack outside the Soundpacks folder works too
+        send(["set-soundpack", query])
+        return
+    send(["set-soundpack", resolve(query, brand, author)["id"]])
+
+
+if COMMAND in ("packs", "ls"):
+    cmd_packs(ARGS)
+elif COMMAND in ("use", "set-soundpack"):
+    cmd_use(ARGS)
+elif COMMAND == "import":
+    cmd_import(ARGS)
+elif COMMAND == "remove":
+    cmd_remove(ARGS)
+else:
+    # set-enabled, set-menu-bar-icon, show-settings: passed to Thock as typed
+    send([COMMAND] + ARGS)
+PYTHON

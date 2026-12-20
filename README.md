@@ -157,6 +157,22 @@ Built for power users, Thock extends beyond the menu bar with its own Raycast Ex
 
 By exposing every core function to the system, Thock fits seamlessly into your automation workflows and productivity scripts. Whether you're using Raycast, Alfred, or the terminal, you have total control over your typing environment without ever lifting your hands.
 
+#### CLI
+
+`thock-cli` ships next to Thock.app in every release and talks to the running app. Run `thock-cli help` for the full list.
+
+```sh
+thock-cli packs [--json]                  # list installed soundpacks (name, author, brand, source, id)
+thock-cli use "Holy Panda"                # switch soundpack by name or UUID (--brand/--author to disambiguate)
+thock-cli import ~/Downloads/pack.zip ~/Packs/wayclick-folder [--force] [--json]
+thock-cli remove "Holy Panda"             # moves the pack's folder to the Trash
+thock-cli set-enabled true|false
+thock-cli set-menu-bar-icon visible|hidden
+thock-cli show-settings
+```
+
+`import` takes pack folders or `.zip` files in Thock (and Clackety), Mechvibes, WayClick or LeanType format and installs them without opening any window. Each path is reported as `imported`, `duplicate` (it sounds like a pack you already have; `--force` imports it anyway) or `skipped` with the reason, and the command exits non-zero if any path was skipped. Only paths in your home folder or under `/Volumes` are accepted. See [docs/SOUNDPACKS.md](docs/SOUNDPACKS.md#importing-packs-from-other-apps) for how packs are converted.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 

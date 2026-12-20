@@ -5,6 +5,9 @@ final class PipeListenerService {
     static let shared = PipeListenerService()
     
     private let pipePath: String
+    /// Runs import and remove one at a time, off the main thread, so two imports never
+    /// race each other's duplicate check
+    private let packCommandQueue = DispatchQueue(label: "dev.kamillobinski.Thock.cli-packs", qos: .userInitiated)
     
     private init() {
         let supportDir = FileManager.default
@@ -21,7 +24,7 @@ final class PipeListenerService {
     
     func cleanUp() {
         try? FileManager.default.removeItem(atPath: pipePath)
-        print("[PIPE] Pipe cleaned up")
+        Logger.cli.info("Pipe cleaned up")
     }
     
     private func recreatePipeIfNeeded() {
@@ -29,7 +32,7 @@ final class PipeListenerService {
         if stat(pipePath, &statInfo) == 0 {
             // File exists – check if it's actually a pipe
             if (statInfo.st_mode & S_IFMT) != S_IFIFO {
-                print("[PIPE] Existing file is not a pipe. Removing.")
+                Logger.cli.error("Existing file at the pipe path is not a pipe, removing it")
                 try? FileManager.default.removeItem(atPath: pipePath)
             }
         }
@@ -38,22 +41,22 @@ final class PipeListenerService {
             let result = pipePath.withCString { mkfifo($0, 0o600) }
             if result != 0 {
                 let err = String(cString: strerror(errno))
-                print("[PIPE] Failed to create pipe: \(err)")
+                Logger.cli.error("Failed to create pipe: \(err, privacy: .public)")
             } else {
-                print("[PIPE] Pipe created at \(pipePath)")
+                Logger.cli.info("Pipe created")
             }
         }
     }
     
     private func startListening() {
         DispatchQueue.global(qos: .background).async { [pipePath] in
-            print("[PIPE] Listener started at \(pipePath)")
+            Logger.cli.info("Pipe listener started")
             
             while true {
                 let fd = open(pipePath, O_RDONLY)
                 if fd == -1 {
                     let err = String(cString: strerror(errno))
-                    print("[PIPE] Failed to open pipe: \(err)")
+                    Logger.cli.error("Failed to open pipe: \(err, privacy: .public)")
                     sleep(1)
                     continue
                 }
@@ -62,10 +65,11 @@ final class PipeListenerService {
                 let data = fileHandle.readDataToEndOfFile()
                 fileHandle.closeFile()
                 
-                if !data.isEmpty,
-                   let command = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) {
-                    print("[COMMAND] Received: \(command)")
-                    self.handle(command: command)
+                // Several CLI calls can land in one read: one command per line
+                if !data.isEmpty, let text = String(data: data, encoding: .utf8) {
+                    for line in PipeCommandParser.lines(in: text) {
+                        self.handle(command: line)
+                    }
                 }
                 
                 // Loop continues, reopens pipe
@@ -74,25 +78,22 @@ final class PipeListenerService {
     }
     
     private func handle(command: String) {
-        let pattern = #"(".*?"|\S+)"#
-        let regex = try! NSRegularExpression(pattern: pattern)
-        let nsrange = NSRange(command.startIndex..., in: command)
-        
-        let matches = regex.matches(in: command, range: nsrange)
-        let components = matches.compactMap {
-            Range($0.range, in: command).map { range in
-                var token = String(command[range])
-                if token.hasPrefix("\"") && token.hasSuffix("\"") {
-                    token = String(token.dropFirst().dropLast())
-                }
-                return token
-            }
+        guard let components = PipeCommandParser.tokenize(command) else {
+            Logger.cli.error("Dropped a command with an unterminated quote")
+            return
         }
         
         guard let commandName = components.first else {
-            print("[COMMAND] Empty command")
+            Logger.cli.error("Empty command")
             return
         }
+        
+        // Only allowlisted commands run; nothing else from the pipe is ever acted on
+        guard PipeCommandParser.allowedCommands.contains(commandName) else {
+            Logger.cli.error("Unknown command '\(commandName, privacy: .private)'")
+            return
+        }
+        Logger.cli.info("Received \(commandName, privacy: .public)")
         
         switch commandName {
         case "set-soundpack":
@@ -103,14 +104,73 @@ final class PipeListenerService {
             handleShowSettingsCommand()
         case "set-menu-bar-icon":
             handleSetMenuBarIconCommand(components: components)
+        case "import":
+            handleImportCommand(components: components)
+        case "remove":
+            handleRemoveCommand(components: components)
         default:
-            print("[COMMAND] Unknown command '\(commandName)'")
+            Logger.cli.error("Allowlisted command '\(commandName, privacy: .public)' has no handler")
         }
     }
     
+    // MARK: - Pack Commands
+    
+    /// `import <request-id> [--force] <path>...`: imports each pack off the main thread and
+    /// writes a CLIImportReport to cli-results/<request-id>.json for thock-cli to read.
+    private func handleImportCommand(components: [String]) {
+        guard components.count >= 2, PipeCommandParser.isValidRequestID(components[1]) else {
+            Logger.cli.error("Invalid import command. Usage: import <request-id> [--force] <path>...")
+            return
+        }
+        let requestID = components[1]
+        let arguments = components.dropFirst(2)
+        let force = arguments.contains(PipeCommandParser.forceFlag)
+        let paths = arguments.filter { $0 != PipeCommandParser.forceFlag }
+        
+        packCommandQueue.async {
+            let report = CLIPackCommands().importPacks(paths: Array(paths), force: force, requestID: requestID)
+            Self.writeResult(report, requestID: requestID)
+        }
+    }
+    
+    /// `remove <request-id> <uuid>`: moves an installed pack to the Trash, then lets the
+    /// engine pick another pack if it was in use.
+    private func handleRemoveCommand(components: [String]) {
+        guard components.count == 3, PipeCommandParser.isValidRequestID(components[1]) else {
+            Logger.cli.error("Invalid remove command. Usage: remove <request-id> <uuid>")
+            return
+        }
+        let requestID = components[1]
+        guard let id = UUID(uuidString: components[2]) else {
+            Self.writeResult(CLIRemoveReport(requestId: requestID, status: .notFound), requestID: requestID)
+            return
+        }
+        
+        packCommandQueue.async {
+            let (report, removed) = CLIPackCommands().removePack(id: id, requestID: requestID)
+            if let removed {
+                DispatchQueue.main.async {
+                    SoundpackEngine.shared.reloadAfterRemoval(for: removed.category)
+                    NotificationCenter.default.post(name: .soundpackLibraryDidChange, object: nil)
+                }
+            }
+            Self.writeResult(report, requestID: requestID)
+        }
+    }
+    
+    private static func writeResult<Report: Encodable>(_ report: Report, requestID: String) {
+        do {
+            try CLIResultStore().write(report, requestID: requestID)
+        } catch {
+            Logger.cli.error("Could not write the result for \(requestID, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+    
+    // MARK: - Settings Commands
+    
     private func handleSetSoundpackCommand(components: [String]) {
         guard components.count >= 2 else {
-            print("[COMMAND] Invalid set-soundpack format. Usage: set-soundpack <id>")
+            Logger.cli.error("Invalid set-soundpack command. Usage: set-soundpack <id>")
             return
         }
         
@@ -118,12 +178,12 @@ final class PipeListenerService {
         
         DispatchQueue.main.async {
             guard let uuid = UUID(uuidString: idString) else {
-                print("[COMMAND] Invalid UUID '\(idString)'")
+                Logger.cli.error("Invalid soundpack UUID '\(idString, privacy: .private)'")
                 return
             }
             
             guard let soundpack = SoundpackDatabase().getSoundpack(by: uuid) else {
-                print("[COMMAND] Soundpack '\(idString)' not found")
+                Logger.cli.error("Soundpack '\(idString, privacy: .public)' not found")
                 return
             }
             
@@ -132,26 +192,26 @@ final class PipeListenerService {
             } else {
                 SoundpackEngine.shared.applyKeyboard(soundpack: soundpack)
             }
-            print("[COMMAND] Soundpack '\(soundpack.name)' applied successfully")
+            Logger.cli.info("Soundpack '\(soundpack.name, privacy: .public)' applied")
         }
     }
     
     private func handleSetEnabledCommand(components: [String]) {
         guard components.count == 2 else {
-            print("[COMMAND] Invalid set-enabled format. Usage: set-enabled true|false")
+            Logger.cli.error("Invalid set-enabled command. Usage: set-enabled true|false")
             return
         }
         
         let arg = components[1].lowercased()
         guard let enabled = Self.parseBool(arg) else {
-            print("[COMMAND] Invalid value for set-enabled: '\(arg)'")
+            Logger.cli.error("Invalid value for set-enabled: '\(arg, privacy: .private)'")
             return
         }
         
         DispatchQueue.main.async {
             AppEngine.shared.setEnabled(enabled)
             SettingsEngine.shared.refreshMenu()
-            print("[COMMAND] Thock is now \(enabled ? "enabled" : "disabled")")
+            Logger.cli.info("Thock is now \(enabled ? "enabled" : "disabled", privacy: .public)")
         }
     }
     
