@@ -1,0 +1,688 @@
+{
+  "config_version": "2",
+  "id": "mv-e356765a5e234a5f8b31eaa92098056e",
+  "name": "Wooting 60HE V2",
+  "author": "AACON",
+  "description": "I’m not sure how much you’ll like it, but give it a look anyway 😄\nhttps://www.youtube.com/watch?v=kfJlW8KPuzo",
+  "tags": [
+    "clacky",
+    "thocky",
+    "clicky",
+    "creamy"
+  ],
+  "definition_method": "single",
+  "audio_file": "audio.ogg",
+  "icon": "icon.jpg",
+  "soundpack_type": "Keyboard",
+  "options": {
+    "recommended_volume": 1,
+    "random_pitch": false
+  },
+  "definitions": {
+    "KeyQ": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyE": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyT": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyU": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyO": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "BracketLeft": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyS": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyF": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyH": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyK": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "Semicolon": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyX": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyV": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "KeyN": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "Comma": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "Slash": {
+      "timing": [
+        [
+          225,
+          400
+        ]
+      ]
+    },
+    "Escape": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Tab": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "CapsLock": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ShiftLeft": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ControlLeft": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "MetaLeft": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "AltLeft": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ContextMenu": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Enter": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Backslash": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Backspace": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Insert": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Home": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "PageUp": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "PageDown": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "End": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Delete": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "PrintScreen": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ScrollLock": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "Pause": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ArrowUp": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ArrowLeft": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ArrowDown": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "ArrowRight": {
+      "timing": [
+        [
+          400,
+          575
+        ]
+      ]
+    },
+    "KeyW": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyR": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyY": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyI": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyP": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "BracketRight": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyA": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyD": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyG": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyJ": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyL": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Quote": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyZ": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyC": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyB": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "KeyM": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Period": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F1": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F2": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F3": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F4": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F5": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F6": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F7": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F8": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F9": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F10": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F11": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "F12": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit1": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit2": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit3": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit4": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit5": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit6": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit7": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit8": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit9": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Digit0": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Backquote": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Space": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "Equal": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    },
+    "key": {
+      "timing": [
+        [
+          0,
+          225
+        ]
+      ]
+    }
+  },
+  "version": "2"
+}

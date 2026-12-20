@@ -4,7 +4,9 @@ A soundpack is a folder in `~/Library/Application Support/Thock/Soundpacks/` hol
 `config.json` and the sound files it names (`.wav` or `.mp3`, next to `config.json`).
 Open the folder from Settings → Soundpacks → Soundpack directory, drop a pack in, and pick it.
 
-MechVibes packs can be converted with [`scripts/mechvibes2thock.py`](../scripts/mechvibes2thock.py).
+Packs made for Mechvibes, WayClick and LeanType can be imported directly, see
+[Importing packs from other apps](#importing-packs-from-other-apps). MechVibes "multi"
+packs can also be converted by hand with [`scripts/mechvibes2thock.py`](../scripts/mechvibes2thock.py).
 
 ## `config.json`
 
@@ -85,3 +87,54 @@ A key Thock doesn't know plays `default`.
 
 A pack with `"category": "mouse"` maps `left` and `right` instead of keys, each with
 `down` and `up` lists.
+
+## Importing packs from other apps
+
+`SoundpackImporter` (`Thock/Services/Soundpack/`) takes a pack folder or a `.zip` and
+installs it as a Thock pack in its own `Soundpacks/<UUID>/` folder. The pack is built in a
+temporary folder and moved into place in one step, so a failed import leaves nothing behind.
+
+| Source | Recognised by | Keys |
+| ------ | ------------- | ---- |
+| Thock, Clackety | `config.json` with `metadata` and `sounds` | copied as is; gets a new `id` if it has none or its `id` is taken |
+| Mechvibes v2 | `config.json` with `definition_method` | browser key codes (`KeyA`, `Digit1`, `Space`, `ShiftLeft`, `ArrowUp`, `Numpad1`, `F5`…) |
+| Mechvibes v1 | `config.json` with `key_define_type` | numeric libuiohook keycodes |
+| WayClick | `config.json` with `defaults` and `mappings` | Linux evdev keycodes (libuiohook's extended codes are read too) |
+| LeanType | `pack.json` with `schemaVersion` | `keypress.default`, `.space`, `.delete` → `backspace`, `.return` → `enter`, `.shift` → `shift`, `.symbol` → the punctuation keys |
+
+For every format but Thock's own:
+
+- Each sound is decoded (WAV, MP3, FLAC, M4A, AIFF, CAF, and Ogg where macOS can) and
+  written as 16-bit PCM WAV at its own sample rate and channel count, so playback never
+  depends on the OS decoding the original. Files that can't be decoded, are missing, or
+  point outside the pack are skipped and reported.
+- Mechvibes "single" packs cut one sprite file by each key's `timing`: v2 gives
+  `[[start, end]]` in milliseconds, v1 `[start, duration]` (a second value not past the
+  first is read as a duration either way). A second range is the key's release. Each slice
+  gets 2 ms fades at its edges; leading silence is trimmed to 2 ms before the onset;
+  silent slices are dropped.
+- Identical sounds are written once. Keys with no Thock name (Context Menu, mouse
+  buttons…) are listed as a warning and play the pack's `default`, which is the samples
+  the letter keys use most (up to six, picked at random on each press).
+- Numpad keys, numpad Enter and Insert share a name with a main key and only fill in when
+  the pack has no sound for it. Print Screen, Scroll Lock and Pause become F13–F15.
+- The licence is the one the pack declares, else one read from a `LICENSE`, `LICENSE.txt`
+  or `license.txt` next to it (copied into the pack as `LICENSE.txt`), else `Unknown`.
+- `config.json` gets an optional `source` object, which Thock ignores when playing:
+
+  ```json
+  "source": { "format": "mechvibes", "originalName": "Wooting 60HE V2", "url": "https://…" }
+  ```
+
+### Duplicates
+
+An import is refused, naming the installed pack, when an installed pack has the same audio
+files, or sounds the same. Each pack's fingerprint is up to 40 key-down samples, each cut to
+100 ms of 16 kHz mono from just before its onset. Two packs are duplicates when at least half
+of one pack's samples have a twin in the other whose peak normalised cross-correlation is
+0.8 or more; the same recording re-encoded scores about 0.87, different switches about 0.44.
+Fingerprints are cached in each pack's `fingerprint.json` and recomputed when its
+`config.json` changes. An import can be forced past the check.
+
+Limits: archives may hold at most 2,000 files and 200 MB uncompressed; entries with absolute
+paths, `..` or symbolic links are refused before anything is extracted.

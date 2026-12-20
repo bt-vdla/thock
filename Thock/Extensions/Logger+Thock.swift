@@ -26,6 +26,9 @@ extension Logger {
     /// App lifecycle events (launch, terminate, state changes)
     static let lifecycle = Logger(subsystem: subsystem, category: "lifecycle")
     
+    /// Soundpack importing and duplicate detection
+    static let soundpacks = Logger(subsystem: subsystem, category: "soundpacks")
+    
     /// UI-related logging (views, user interactions)
     static let ui = Logger(subsystem: subsystem, category: "ui")
 }

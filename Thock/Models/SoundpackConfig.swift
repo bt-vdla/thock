@@ -5,6 +5,8 @@ struct SoundpackConfig: Decodable {
     let metadata: SoundpackConfigMetadata
     let license: License
     let sounds: [String: KeySound]
+    /// Where an imported pack came from; absent on packs made for Thock
+    let source: SoundpackSource?
     
     /// Sounds for a key press, from the first name in `keys` (most specific first, see
     /// `KeyMapper.soundKeys(for:)`) that has any. An entry with an empty or missing `down`
@@ -45,6 +47,15 @@ struct SoundpackConfigMetadata: Decodable {
     private enum CodingKeys: String, CodingKey {
         case name, brand, author, category, supportsKeyUp
     }
+}
+
+/// The app a pack was imported from (see SoundpackImporter), kept so the pack can say
+/// where it came from. Optional in `config.json`, so packs without it still load.
+struct SoundpackSource: Codable, Equatable {
+    /// `thock`, `mechvibes`, `wayclick` or `leantype`
+    let format: String
+    let originalName: String
+    let url: String?
 }
 
 struct License: Decodable {
