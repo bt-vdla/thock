@@ -25,7 +25,8 @@ Soundpacks
                                        WayClick, LeanType, Clackety); --force imports a pack
                                        even if it sounds like one already installed
   remove <name|uuid> [--brand <b>] [--author <a>]
-                                       remove an installed soundpack (moved to the Trash)
+                                       remove an installed soundpack (moved to the Trash;
+                                       registry packs are uninstalled)
 
 App
   set-enabled true|false               turn sounds on or off
@@ -33,9 +34,9 @@ App
   set-menu-bar-icon visible|hidden     show or hide the menu bar icon
   help                                 show this help
 
-Thock must be running. import and remove wait for Thock's answer (import up to 120 s)
-and exit with a non-zero status if anything failed. Paths outside your home folder and
-/Volumes are refused.
+Thock must be running. import and remove wait for Thock's answer for as long as Thock
+is working on them, and exit with a non-zero status if anything failed. Paths outside
+your home folder and /Volumes are refused.
 EOF
 }
 
@@ -64,7 +65,7 @@ esac
 # Everything else is handled in Python: reading packs, quoting the pipe protocol and
 # waiting for results. -I keeps the user's environment and current folder out of it.
 exec python3 -I - "$SOUNDPACKS_DIR" "$PIPE" "$RESULTS_DIR" "$@" <<'PYTHON'
-import errno, json, os, plistlib, re, stat, subprocess, sys, time, uuid
+import errno, fcntl, json, os, plistlib, re, stat, subprocess, sys, time, uuid
 from datetime import datetime, timezone
 
 SOUNDPACKS_DIR, PIPE, RESULTS_DIR = sys.argv[1:4]
@@ -74,8 +75,12 @@ BUNDLE_ID = "dev.kamillobinski.Thock"
 # Written by RegistryManifestCache: the ids in the last registry manifest Thock fetched
 REGISTRY_CACHE = os.path.join(os.path.dirname(SOUNDPACKS_DIR.rstrip("/")), "registry-manifest-ids.json")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
-IMPORT_TIMEOUT = 120
-REMOVE_TIMEOUT = 30
+# How long to wait for Thock to acknowledge a request (its progress file appears), and how
+# stale that file may get. Thock rewrites it every 2 s while the request is queued or
+# running, so a long import, or one waiting behind another, is waited for as long as Thock
+# is working on it, and a Thock that quit is noticed within PROGRESS_STALE seconds.
+ACK_TIMEOUT = 10
+PROGRESS_STALE = 15
 
 
 def fail(message, code=1):
@@ -256,9 +261,26 @@ def resolve(query, brand, author):
 # ─── Pipe ─────────────────────────────────────────────────────────────────────
 
 def quote(token):
-    """One token of the pipe protocol (PipeCommandParser.tokenize reads it back)."""
-    escaped = token.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    return '"' + escaped + '"'
+    """One token of the pipe protocol (PipeCommandParser.tokenize reads it back). Every
+    control character and line separator is escaped, so a token never breaks its line."""
+    out = []
+    for ch in token:
+        code = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif code < 0x20 or 0x7F <= code <= 0x9F or code in (0x2028, 0x2029):
+            out.append("\\u%04X" % code)
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
 
 
 def send(tokens):
@@ -271,45 +293,80 @@ def send(tokens):
              "named pipe." % PIPE)
 
     data = (" ".join(quote(t) for t in tokens) + "\n").encode("utf-8")
-    # Thock reopens the pipe after every command, so retry briefly while it has no reader
-    deadline = time.monotonic() + 3
-    while True:
-        try:
-            fd = os.open(PIPE, os.O_WRONLY | os.O_NONBLOCK)
-            break
-        except OSError as e:
-            if e.errno == errno.ENXIO and time.monotonic() < deadline:
-                time.sleep(0.05)
-                continue
-            if e.errno == errno.ENXIO:
-                fail("Thock is not running.")
-            fail("could not open the Thock pipe: %s" % e.strerror)
+    # A write to a pipe is only atomic up to 512 bytes, and an import of many paths is
+    # longer. Hold a lock next to the pipe for the whole write, so commands from two
+    # thock-cli processes never interleave.
     try:
-        os.set_blocking(fd, True)
-        while data:
-            data = data[os.write(fd, data):]
+        lock_fd = os.open(PIPE + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    except OSError as e:
+        fail("could not lock the Thock pipe: %s" % e.strerror)
+    try:
+        # Thock reopens the pipe after every command, so retry briefly while it has no reader
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                fd = os.open(PIPE, os.O_WRONLY | os.O_NONBLOCK)
+                break
+            except OSError as e:
+                if e.errno == errno.ENXIO and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                    continue
+                if e.errno == errno.ENXIO:
+                    fail("Thock is not running.")
+                fail("could not open the Thock pipe: %s" % e.strerror)
+        try:
+            os.set_blocking(fd, True)
+            while data:
+                data = data[os.write(fd, data):]
+        finally:
+            os.close(fd)
     finally:
-        os.close(fd)
+        os.close(lock_fd)
 
 
-def wait_for_result(request_id, timeout):
+def read_result(path):
+    """The report at path, or None while it is missing or still being written."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            report = json.load(f)
+    except (OSError, ValueError):
+        return None
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return report
+
+
+def wait_for_result(request_id):
+    """Waits for Thock's report for as long as Thock keeps the request's progress file fresh
+    (it does while the request is queued or running), failing only once Thock goes quiet."""
     path = os.path.join(RESULTS_DIR, request_id + ".json")
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    report = json.load(f)
-            except (OSError, ValueError):
-                time.sleep(0.1)
-                continue
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+    progress = os.path.join(RESULTS_DIR, request_id + ".progress")
+    acknowledged = False
+    ack_deadline = time.monotonic() + ACK_TIMEOUT
+    while True:
+        report = read_result(path)
+        if report is not None:
             return report
+        try:
+            age = time.time() - os.stat(progress).st_mtime
+            acknowledged = True
+        except OSError:
+            age = None
+        if age is None:
+            # Thock writes the result before removing the progress file: look once more
+            report = read_result(path)
+            if report is not None:
+                return report
+            if acknowledged:
+                fail("Thock stopped answering before it finished. Is it still running?")
+            if time.monotonic() > ack_deadline:
+                fail("no answer from Thock after %d s. Is it running, and up to date?" % ACK_TIMEOUT)
+        elif age > PROGRESS_STALE:
+            fail("Thock stopped answering (no progress for %d s). Is it still running?" % int(age))
         time.sleep(0.2)
-    fail("no answer from Thock after %d s. Is it running, and up to date?" % timeout)
 
 
 # ─── Commands ─────────────────────────────────────────────────────────────────
@@ -369,7 +426,7 @@ def cmd_import(argv):
     request_id = str(uuid.uuid4()).upper()
     absolute = [os.path.abspath(os.path.expanduser(p)) for p in paths]
     send(["import", request_id] + (["--force"] if force else []) + absolute)
-    report = wait_for_result(request_id, IMPORT_TIMEOUT)
+    report = wait_for_result(request_id)
 
     if as_json:
         print(json.dumps(report, indent=2))
@@ -410,10 +467,13 @@ def cmd_remove(argv):
 
     request_id = str(uuid.uuid4()).upper()
     send(["remove", request_id, pack["id"]])
-    report = wait_for_result(request_id, REMOVE_TIMEOUT)
+    report = wait_for_result(request_id)
     status = report.get("status")
     if status == "removed":
-        print('Removed "%s" (moved to the Trash).' % pack["name"])
+        if report.get("trashed") is False:
+            print('Removed "%s" (uninstalled; the registry can install it again).' % pack["name"])
+        else:
+            print('Removed "%s" (moved to the Trash).' % pack["name"])
     elif status == "not_found":
         fail('Thock has no installed soundpack "%s".' % pack["name"])
     else:

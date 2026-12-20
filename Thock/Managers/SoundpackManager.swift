@@ -47,7 +47,8 @@ final class SoundpackManager {
     private static func fallback(for category: String, in db: SoundpackDatabase) -> Soundpack? {
         let states = SoundpackUserStateStore.shared
         return SoundpackCycle.fallback(in: db.getSoundpacks(for: category),
-                                       hidden: states.hiddenIds, displayNames: states.displayNames)
+                                       hidden: states.hiddenIds, displayNames: states.displayNames,
+                                       sources: db.sourceKinds())
     }
     
     /// Re-validates both current soundpacks and falls back to first available of each category.

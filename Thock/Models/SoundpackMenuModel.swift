@@ -21,7 +21,8 @@ struct SoundpackMenuModel: Equatable {
         let brands: [Brand]
 
         var count: Int { items.count + brands.reduce(0) { $0 + $1.items.count } }
-        var allItems: [SoundpackLibraryItem] { items + brands.flatMap(\.items) }
+        /// Every pack in the order the menu lists them: brand submenus, then unbranded packs
+        var allItems: [SoundpackLibraryItem] { brands.flatMap(\.items) + items }
     }
 
     struct Brand: Equatable {
@@ -67,7 +68,7 @@ struct SoundpackMenuModel: Equatable {
                 return Group(source: source, items: packs, brands: [])
             }
             let unbranded = packs.filter { $0.brand.isEmpty }
-            // menuOrder sorts by brand first, so each brand's packs stay in order
+            // menuOrder sorts branded packs by brand, so each brand's packs stay in order
             var brands: [Brand] = []
             for pack in packs where !pack.brand.isEmpty {
                 if brands.last?.name == pack.brand {
@@ -80,13 +81,16 @@ struct SoundpackMenuModel: Equatable {
         }
     }
 
-    /// The order SoundpackCycle steps through (brand, author, display name), so the
-    /// next/previous items and shortcuts move to the pack listed next
+    /// The order SoundpackCycle steps through (source, branded before unbranded, brand,
+    /// author, display name), so the next/previous items and shortcuts move to the pack
+    /// listed next. Flattening `groups` with `allItems` gives this order exactly.
     static func menuOrder(_ items: [SoundpackLibraryItem]) -> [SoundpackLibraryItem] {
         let byId = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let displayNames = Dictionary(items.compactMap { item in item.state.displayName.map { (item.id, $0) } },
                                       uniquingKeysWith: { first, _ in first })
-        return SoundpackCycle.menuOrder(items.map(\.soundpack), displayNames: displayNames).compactMap { byId[$0.id] }
+        let sources = Dictionary(items.map { ($0.id, $0.source) }, uniquingKeysWith: { first, _ in first })
+        return SoundpackCycle.menuOrder(items.map(\.soundpack), displayNames: displayNames, sources: sources)
+            .compactMap { byId[$0.id] }
     }
 
     /// Whether `item` is the pack in use, for its check mark

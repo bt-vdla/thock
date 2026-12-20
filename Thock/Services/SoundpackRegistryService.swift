@@ -114,7 +114,8 @@ final class SoundpackRegistryService: ObservableObject {
         customMouseSoundpacks = custom.filter { $0.category == "mouse" }
     }
     
-    /// Moves a pack the registry can't restore to the Trash, so a removal can be undone
+    /// Moves a pack the registry can't restore to the Trash, so a removal can be undone. Its
+    /// user state (favourite, hidden, rename, last used) is kept for when it is put back.
     func uninstallCustom(_ soundpack: Soundpack) {
         let base = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Thock")
@@ -125,7 +126,6 @@ final class SoundpackRegistryService: ObservableObject {
             Logger.soundpacks.error("Could not move \(soundpack.name, privacy: .public) to the Trash: \(error.localizedDescription, privacy: .public)")
             return
         }
-        SoundpackUserStateStore.shared.removeState(for: soundpack.id)
         SoundpackEngine.shared.reloadAfterRemoval(for: soundpack.category)
         refreshInstalledIds()
         refreshCustomSoundpacks()

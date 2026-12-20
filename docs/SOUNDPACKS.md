@@ -118,8 +118,12 @@ For every format but Thock's own:
   the letter keys use most (up to six, picked at random on each press).
 - Numpad keys, numpad Enter and Insert share a name with a main key and only fill in when
   the pack has no sound for it. Print Screen, Scroll Lock and Pause become F13–F15.
-- The licence is the one the pack declares, else one read from a `LICENSE`, `LICENSE.txt`
-  or `license.txt` next to it (copied into the pack as `LICENSE.txt`), else `Unknown`.
+- The licence is the one the pack declares, else one read from a `LICENSE`, `LICENSE.txt`,
+  `LICENSE.md`, `LICENCE` or `COPYING` next to it or, failing that, in the nearest folder
+  above it inside the archive or chosen folder (pack repositories often keep one licence at
+  their root). It is copied into the pack as `LICENSE.txt`. GNU licences are told apart by
+  version (GPL-2.0, GPL-3.0, LGPL, AGPL); one whose version can't be read is recorded by its
+  first line. With no licence at all it is `Unknown`.
 - `config.json` gets an optional `source` object, which Thock ignores when playing:
 
   ```json
@@ -128,28 +132,45 @@ For every format but Thock's own:
 
 ### Duplicates
 
-An import is refused, naming the installed pack, when an installed pack has the same audio
-files, or sounds the same. Each pack's fingerprint is up to 40 key-down samples, each cut to
-100 ms of 16 kHz mono from just before its onset. Two packs are duplicates when at least half
-of one pack's samples have a twin in the other whose peak normalised cross-correlation is
-0.8 or more; the same recording re-encoded scores about 0.87, different switches about 0.44.
-Fingerprints are cached in each pack's `fingerprint.json` and recomputed when its
-`config.json` changes. An import can be forced past the check.
+An import is refused, naming the installed pack, when an installed pack of the same category
+(keyboard or mouse) has the same audio files, or sounds the same. Packs of other categories
+are never compared. Each pack's fingerprint is up to 40 key-down samples, each cut to 100 ms
+of 16 kHz mono from just before its onset. A sample has a twin when its peak normalised
+cross-correlation with one in the other pack is 0.8 or more; the same recording re-encoded
+scores about 0.87, different switches about 0.44. Two packs are duplicates when the twins
+found make up at least half of the smaller pack, counted as no fewer than 6 samples, so at
+least 3 twins are needed and a pack of one or two samples is only ever a duplicate of an
+exact copy. Fingerprints are cached in each pack's `fingerprint.json` and recomputed when its
+`config.json` changes or any audio file it plays changes name, size or modification date.
+Every import, from Settings, the menu bar or `thock-cli`, checks for duplicates and moves its
+pack into place under one lock, so two imports running at once can't both get past the check.
+An import can be forced past it.
 
 ### From the command line
 
 `thock-cli import <path>... [--force] [--json]` runs the same importer in the running app,
 off the main thread. The CLI sends `import <request-id> [--force] <path>...` over
-`~/Library/Application Support/thock/thock.pipe` (each token double-quoted, with `\"`, `\\`
-and `\n` escapes) and waits up to 120 s for the app to write
-`~/Library/Application Support/Thock/cli-results/<request-id>.json`, a report with one
-`imported`, `duplicate` or `skipped` entry (with a `reason` code) per path. The request id
+`~/Library/Application Support/thock/thock.pipe`. Commands end at a line feed and nothing
+else; each token is double-quoted, with `\"`, `\\`, `\n`, `\r`, `\t` and `\uXXXX` escapes,
+and every control character and line separator in a token is escaped. The CLI holds an
+exclusive lock on `thock.pipe.lock` while it writes, so commands from parallel CLIs never
+interleave. When the app reads a request it writes
+`~/Library/Application Support/Thock/cli-results/<request-id>.progress` and rewrites it every
+2 s while the request is queued or running; the CLI waits as long as that file stays fresh
+(failing if it isn't seen within 10 s, or goes 15 s without an update), so bulk imports and
+requests queued behind another are never cut short. The result is
+`cli-results/<request-id>.json`, a report with one `imported`, `duplicate` or `skipped` entry
+(with a `reason` code) per path. The request id
 must be a UUID, and paths are refused unless they resolve, links included, to somewhere
 inside the home folder or `/Volumes`. The pipe only runs the commands it knows
 (`PipeCommandParser.allowedCommands`).
 
 Limits: archives may hold at most 2,000 files and 200 MB uncompressed; entries with absolute
-paths, `..` or symbolic links are refused before anything is extracted.
+paths, `..` or symbolic links are refused before anything is extracted. Thock extracts zips
+itself (stored and deflated entries; encrypted ones are refused): each entry's local header
+must name the same path, method and sizes as its central directory entry, and each entry is
+inflated with a cap at the size it declares, so an archive that lies about its sizes stops
+as soon as it writes more than it declared and can never write past the limits.
 
 ## Managing the library
 
@@ -164,14 +185,18 @@ entry, and entries from older or newer versions, read back with defaults.
 - Each pack has a source: `registry` (its id is in the registry manifest; the ids of the
   last manifest fetched are cached in `registry-manifest-ids.json` so this works offline),
   `imported` (its `config.json` has a `source`) or `custom` (a folder added by hand).
-- Deleting a registry pack uninstalls it (the registry can install it again); any other
-  pack is moved to the Trash.
+- Deleting a registry pack uninstalls it (the registry can install it again) and clears
+  its state; any other pack is moved to the Trash and keeps its state, so putting it back
+  restores its favourite, hidden flag, rename and place in Recent. `thock-cli remove` does
+  the same.
 - Preview plays one key-down sample of a pack without making it current.
 - The menu bar has one picker per category (`SoundpackMenuModel`), titled with the pack in
   use: favourites, the last 5 packs used (favourites left out), then every pack by source
   (Registry, Imported, Folder), split into brand submenus when a source has more than 12.
   Holding Option turns each pack item into a preview. Next/Previous (with the keyboard
   shortcuts shown), Import Soundpack… and Manage Soundpacks… (Settings → Soundpacks) follow.
+  Next/Previous step through the packs in exactly the order of that list: by source, then
+  branded packs by brand (author, name) before unbranded ones (`SoundpackCycle.menuOrder`).
   The pickers are rebuilt only when the library, the packs' state, the current pack or the
   language changes.
 

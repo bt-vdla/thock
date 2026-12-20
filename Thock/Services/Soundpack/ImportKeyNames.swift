@@ -72,7 +72,7 @@ enum ImportKeyNames {
         3612: .secondary("enter"), 3613: .main("ctrlRight"), 3637: .secondary("/"),
         3639: .secondary("f13"), 3640: .main("optionRight"), 3653: .secondary("f15"),
         3655: .main("home"), 3657: .main("pgUp"), 3663: .main("end"), 3665: .main("pgDn"),
-        3666: .main("fn"), 3667: .main("fwdDel"), 3675: .main("commandLeft"),
+        3666: .secondary("fn"), 3667: .main("fwdDel"), 3675: .main("commandLeft"),
         3676: .main("commandRight"), 3597: .secondary("="),
         // The numpad with Num Lock off (0xEE00 | scancode)
         60999: .secondary("7"), 61000: .secondary("8"), 61001: .secondary("9"), 61003: .secondary("4"),

@@ -4,9 +4,11 @@ import Accelerate
 /// What a pack sounds like, compact enough to compare against every installed pack.
 ///
 /// Each of up to 40 key-down samples gives a 100 ms mono 16 kHz snippet starting just
-/// before its onset, mean-removed and scaled to unit energy. Two packs are duplicates when
-/// at least half of one pack's snippets have a twin in the other whose peak normalised
-/// cross-correlation reaches 0.8. Offline, the same recording re-encoded scored a median
+/// before its onset, mean-removed and scaled to unit energy. A snippet has a twin in the
+/// other pack when their peak normalised cross-correlation reaches 0.8. Two packs are
+/// duplicates when the twins found make up at least half of the smaller pack, counted as no
+/// fewer than `minComparableSnippets`, so a pack of one or two samples can't be called a
+/// duplicate because a single click happens to match (exact copies are caught by digest). Offline, the same recording re-encoded scored a median
 /// of about 0.87 and different switches about 0.44.
 struct AudioFingerprint: Equatable {
     static let version = 1
@@ -17,6 +19,9 @@ struct AudioFingerprint: Equatable {
     static let maxSnippets = 40
     static let matchThreshold: Float = 0.8
     static let duplicateFraction = 0.5
+    /// The smallest pack size the matched count is divided by: at least three twins are
+    /// needed for a duplicate, however few samples either pack has
+    static let minComparableSnippets = 6
 
     /// Unit-norm snippets, `snippetLength` samples each
     var snippets: [[Float]]
@@ -59,7 +64,8 @@ struct AudioFingerprint: Equatable {
 
     // MARK: - Comparison
 
-    /// The larger share of either pack's snippets that have a twin in the other, 0…1
+    /// How many snippets have a twin in the other pack, as a share of the smaller pack
+    /// (but of no fewer than `minComparableSnippets`), 0…1. Symmetric.
     static func similarity(_ lhs: AudioFingerprint, _ rhs: AudioFingerprint,
                            correlator: SnippetCorrelator = SnippetCorrelator()) -> Double {
         let left = lhs.snippets.prefix(maxSnippets).map(correlator.spectrum)
@@ -76,9 +82,9 @@ struct AudioFingerprint: Equatable {
                 }
             }
         }
-        let leftShare = Double(rowMatched.filter { $0 }.count) / Double(left.count)
-        let rightShare = Double(columnMatched.filter { $0 }.count) / Double(right.count)
-        return max(leftShare, rightShare)
+        let matched = min(rowMatched.filter { $0 }.count, columnMatched.filter { $0 }.count)
+        let comparable = max(min(left.count, right.count), minComparableSnippets)
+        return min(1, Double(matched) / Double(comparable))
     }
 
     func isDuplicate(of other: AudioFingerprint, correlator: SnippetCorrelator = SnippetCorrelator()) -> Bool {
@@ -167,15 +173,20 @@ struct FingerprintCache: Codable, Equatable {
     let version: Int
     /// Digest of the pack's config.json, so an edited pack is fingerprinted again
     let configDigest: String
+    /// Digest of the names, sizes and modification dates of the audio files the pack plays,
+    /// so a pack whose audio was replaced under the same config is fingerprinted again.
+    /// Missing in caches written before it existed, which are then treated as stale.
+    let audioStamp: String?
     /// Digest of the audio files the pack plays, for exact-match checks
     let audioDigest: String
     let snippets: [EncodedSnippet]
 
     static let fileName = "fingerprint.json"
 
-    init(fingerprint: AudioFingerprint, configDigest: String, audioDigest: String) {
+    init(fingerprint: AudioFingerprint, configDigest: String, audioStamp: String, audioDigest: String) {
         version = AudioFingerprint.version
         self.configDigest = configDigest
+        self.audioStamp = audioStamp
         self.audioDigest = audioDigest
         snippets = fingerprint.snippets.map { snippet in
             let scale = max(snippet.map(abs).max() ?? 0, .leastNonzeroMagnitude)

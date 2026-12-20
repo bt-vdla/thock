@@ -12,6 +12,11 @@ final class SoundpackImporter: @unchecked Sendable {
     /// The Soundpacks folder packs are installed into
     let libraryDirectory: URL
 
+    /// Held from the duplicate check until the pack is in place, by every importer (Settings,
+    /// the menu bar and thock-cli each make their own), so two imports running at once can't
+    /// both pass the check before either has installed its pack
+    private static let installLock = NSLock()
+
     init(libraryDirectory: URL = CustomSoundpackHelper.getCustomSoundpackDirectory()) {
         self.libraryDirectory = libraryDirectory
     }
@@ -83,20 +88,25 @@ final class SoundpackImporter: @unchecked Sendable {
             staged = try stageNative(from: packRoot, config: config ?? [:], into: stage, installed: installed)
         case .mechvibes:
             let plan = SoundpackFormatReaders.readMechvibes(config ?? [:], folderName: folderName)
-            staged = try stageConverted(plan, from: packRoot, into: stage)
+            staged = try stageConverted(plan, from: packRoot, searchRoot: searchRoot, into: stage)
         case .wayclick:
             let plan = SoundpackFormatReaders.readWayClick(config ?? [:], folderName: folderName)
-            staged = try stageConverted(plan, from: packRoot, into: stage)
+            staged = try stageConverted(plan, from: packRoot, searchRoot: searchRoot, into: stage)
         case .leantype:
             let plan = SoundpackFormatReaders.readLeanType(packJSON ?? [:], folderName: folderName)
-            staged = try stageConverted(plan, from: packRoot, into: stage)
+            staged = try stageConverted(plan, from: packRoot, searchRoot: searchRoot, into: stage)
         }
         warnings += staged.warnings
 
         guard let candidate = PackFingerprinter.load(packFolder: stage) else {
             throw SoundpackImportError.invalidConfig("config.json")
         }
-        if !force, let duplicate = findDuplicate(of: candidate, among: installed) {
+
+        // The packs listed above may be out of date by now: check against the library as it
+        // is while holding the lock, and keep holding it until the pack is moved in
+        Self.installLock.lock()
+        defer { Self.installLock.unlock() }
+        if !force, let duplicate = findDuplicate(of: candidate, among: installedPacks()) {
             Logger.soundpacks.info("Refused \(candidate.config.metadata.name, privacy: .public): duplicate of \(duplicate.pack.config.metadata.name, privacy: .public)")
             return SoundpackImportResult(outcome: .duplicate(of: duplicate.pack.soundpack, similarity: duplicate.similarity),
                                          format: format, skippedFiles: staged.skipped, warnings: warnings)
@@ -135,13 +145,15 @@ final class SoundpackImporter: @unchecked Sendable {
         }
     }
 
-    /// The installed pack the candidate duplicates, if any: same name, author and audio, the
-    /// same audio files under any name, or a fingerprint match
+    /// The installed pack of the same category (keyboard, mouse) the candidate duplicates,
+    /// if any: the same audio files under any name, or a fingerprint match. Packs of other
+    /// categories are never compared: a mouse click may well sound like a key.
     func findDuplicate(of candidate: (config: SoundpackConfig, fingerprint: AudioFingerprint, audioDigest: String),
                        among installed: [InstalledPack]) -> (pack: InstalledPack, similarity: Double)? {
         let correlator = SnippetCorrelator()
+        let category = candidate.config.metadata.category.lowercased()
         var best: (pack: InstalledPack, similarity: Double)?
-        for pack in installed {
+        for pack in installed where pack.config.metadata.category.lowercased() == category {
             guard let existing = PackFingerprinter.load(packFolder: pack.folder) else { continue }
             if existing.audioDigest == candidate.audioDigest,
                !PackFingerprinter.audioFiles(of: candidate.config).isEmpty {

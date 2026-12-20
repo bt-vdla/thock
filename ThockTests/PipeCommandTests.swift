@@ -43,6 +43,35 @@ struct PipeCommandParserTests {
         #expect(PipeCommandParser.lines(in: "\"a\"\n\n  \"b\" \"c\"  \r\n") == [#""a""#, #""b" "c""#])
     }
 
+    @Test func onlyLineFeedsEndACommand() {
+        // A carriage return, form feed or Unicode separator inside a token never splits it
+        let raw = "\"import\" \"a\rb\u{2028}c\u{0C}d\u{85}e\"\n\"set-enabled\" \"true\"\n"
+        let lines = PipeCommandParser.lines(in: Data(raw.utf8))
+        #expect(lines.count == 2)
+        #expect(PipeCommandParser.tokenize(lines[0]) == ["import", "a\rb\u{2028}c\u{0C}d\u{85}e"])
+        // A line that isn't UTF-8 is dropped alone
+        var data = Data("\"a\"\n".utf8)
+        data.append(contentsOf: [0xFF, 0xFE, 0x0A])
+        data.append(Data("\"b\"\n".utf8))
+        #expect(PipeCommandParser.lines(in: data) == [#""a""#, #""b""#])
+    }
+
+    @Test func controlAndSeparatorCharactersAreEscapedAndRoundTrip() {
+        let tokens = ["/Users/me/odd\rname.zip", "Icon\r", "tab\there", "sep\u{2028}\u{2029}", "nel\u{85}", "bell\u{07}",
+                      "e\u{301}\\\u{301}", "emoji 🎹"]
+        for token in tokens {
+            let quoted = PipeCommandParser.quote(token)
+            #expect(!quoted.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x85 || $0.value == 0x2028 || $0.value == 0x2029 })
+        }
+        let line = tokens.map(PipeCommandParser.quote).joined(separator: " ")
+        #expect(PipeCommandParser.lines(in: Data((line + "\n").utf8)) == [line])
+        #expect(PipeCommandParser.tokenize(line) == tokens)
+        #expect(PipeCommandParser.quote("a\rb") == #""a\rb""#)
+        #expect(PipeCommandParser.quote("\u{2028}") == #""\u2028""#)
+        #expect(PipeCommandParser.tokenize(#""\u00e9""#) == ["é"])
+        #expect(PipeCommandParser.tokenize(#""\u00g9""#) == nil)
+    }
+
     // MARK: - Allowlist
 
     @Test func onlyKnownCommandsAreAllowed() {
@@ -115,7 +144,8 @@ struct CLIPackCommandsTests {
         library = root.appendingPathComponent("Soundpacks", isDirectory: true)
         commands = CLIPackCommands(importer: SoundpackImporter(libraryDirectory: library),
                                    importRoots: [sources],
-                                   discard: { try FileManager.default.removeItem(at: $0) })
+                                   discard: { try FileManager.default.removeItem(at: $0) },
+                                   registryIds: { [] })
     }
 
     private func cleanUp() { try? FileManager.default.removeItem(at: root) }
@@ -185,7 +215,9 @@ struct CLIPackCommandsTests {
         let (removal, removed) = commands.removePack(id: id, requestID: requestID)
         #expect(removal.ok)
         #expect(removal.status == .removed)
-        #expect(removed?.id == id)
+        #expect(removal.trashed == true)
+        #expect(removed?.pack.id == id)
+        #expect(removed?.wasTrashed == true)
         #expect(commands.importer.installedPacks().isEmpty)
 
         let (again, none) = commands.removePack(id: id, requestID: requestID)
@@ -199,12 +231,70 @@ struct CLIPackCommandsTests {
         struct Refused: Error {}
         let report = commands.importPacks(paths: [try makePack(named: "p", seed: 303).path], force: false, requestID: requestID)
         let id = try #require(report.results.first?.pack.flatMap { UUID(uuidString: $0.id) })
-        let stubborn = CLIPackCommands(importer: commands.importer, importRoots: [sources], discard: { _ in throw Refused() })
+        let stubborn = CLIPackCommands(importer: commands.importer, importRoots: [sources],
+                                       discard: { _ in throw Refused() }, registryIds: { [] })
 
         let (removal, removed) = stubborn.removePack(id: id, requestID: requestID)
         #expect(removal.status == .failed)
         #expect(removed == nil)
         #expect(commands.importer.installedPacks().count == 1)
+    }
+}
+
+extension CLIPackCommandsTests {
+    @Test func removesARegistryPackTheWaySettingsDoes() throws {
+        defer { cleanUp() }
+        let report = commands.importPacks(paths: [try makePack(named: "p", seed: 304).path], force: false, requestID: requestID)
+        let id = try #require(report.results.first?.pack.flatMap { UUID(uuidString: $0.id) })
+        var trashed: [URL] = []
+        var uninstalled: [URL] = []
+        let registry = CLIPackCommands(importer: commands.importer, importRoots: [sources],
+                                       discard: { trashed.append($0) },
+                                       uninstall: { uninstalled.append($0); try FileManager.default.removeItem(at: $0) },
+                                       registryIds: { [id] })
+
+        let (removal, removed) = registry.removePack(id: id, requestID: requestID)
+        #expect(removal.status == .removed)
+        #expect(removal.trashed == false)
+        #expect(removed?.source == .registry)
+        #expect(removed?.wasTrashed == false)
+        #expect(trashed.isEmpty)
+        #expect(uninstalled.map(\.lastPathComponent) == [id.uuidString])
+    }
+
+    @Test func importReportsProgressAfterEachPath() throws {
+        defer { cleanUp() }
+        var calls = 0
+        let missing = sources.appendingPathComponent("gone.zip").path
+        _ = commands.importPacks(paths: [missing, "/etc/hosts"], force: false, requestID: requestID) { calls += 1 }
+        #expect(calls == 2)
+    }
+}
+
+struct CLIRequestHeartbeatTests {
+    private let requestID = "1B7C6B8E-8F0E-4D43-9C0E-0A6F3C1D2E4F"
+
+    @Test func keepsAProgressFileUntilTheResultIsWritten() throws {
+        let root = try ImportFixtures.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CLIResultStore(directory: root)
+        let heartbeat = CLIRequestHeartbeat(requestID: requestID, total: 2, store: store, interval: 60)
+
+        let progressURL = store.progressURL(for: requestID)
+        var progress = try JSONDecoder().decode(CLIRequestProgress.self, from: Data(contentsOf: progressURL))
+        #expect(progress == CLIRequestProgress(requestId: requestID, state: .queued, done: 0, total: 2))
+
+        heartbeat.started()
+        heartbeat.advance()
+        progress = try JSONDecoder().decode(CLIRequestProgress.self, from: Data(contentsOf: progressURL))
+        #expect(progress == CLIRequestProgress(requestId: requestID, state: .running, done: 1, total: 2))
+
+        heartbeat.finish(with: CLIRemoveReport(requestId: requestID, status: .notFound))
+        #expect(FileManager.default.fileExists(atPath: store.url(for: requestID).path))
+        #expect(!FileManager.default.fileExists(atPath: progressURL.path))
+        // Nothing writes the progress file again after the result
+        heartbeat.advance()
+        #expect(!FileManager.default.fileExists(atPath: progressURL.path))
     }
 }
 
@@ -247,6 +337,10 @@ struct CLIResultStoreTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = CLIResultStore(directory: root)
         let old = root.appendingPathComponent("old.json")
+        let oldProgress = root.appendingPathComponent("old.progress")
+        try Data("{}".utf8).write(to: oldProgress)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -2 * CLIResultStore.staleAge)],
+                                              ofItemAtPath: oldProgress.path)
         let fresh = root.appendingPathComponent("fresh.json")
         try Data("{}".utf8).write(to: old)
         try Data("{}".utf8).write(to: fresh)
@@ -255,6 +349,7 @@ struct CLIResultStoreTests {
 
         store.pruneStale()
         #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(!FileManager.default.fileExists(atPath: oldProgress.path))
         #expect(FileManager.default.fileExists(atPath: fresh.path))
     }
 }

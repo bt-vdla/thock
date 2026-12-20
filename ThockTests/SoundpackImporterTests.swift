@@ -234,4 +234,65 @@ struct SoundpackImporterTests {
         #expect(throws: SoundpackImportError.noPlayableSounds) { try importer.importPack(from: pack) }
         #expect(importer.installedPacks().isEmpty)
     }
+
+    // MARK: - Review fixes
+
+    @Test func packsOfAnotherCategoryAreNeverDuplicates() throws {
+        defer { cleanUp() }
+        _ = try #require(try importer.importPack(from: try makeThockPack(named: "keys", id: nil, seed: 90)).importedPack)
+        // The same click as a mouse pack
+        let mouse = root.appendingPathComponent("mouse", isDirectory: true)
+        try ClickAudio.writeWAV(ClickAudio.click(seed: 90), to: mouse.appendingPathComponent("1.wav"))
+        try ImportFixtures.write("""
+        {"metadata": {"name": "Mouse", "brand": "B", "author": "A", "category": "mouse"},
+         "license": {"type": "MIT", "url": ""}, "sounds": {"default": {"down": ["1.wav"]}}}
+        """, to: mouse.appendingPathComponent("config.json"))
+        let result = try importer.importPack(from: mouse)
+        #expect(result.importedPack?.category == "mouse")
+    }
+
+    @Test func aMalformedSourceDoesNotStopAPackLoading() throws {
+        let text = """
+        {"id": "\(UUID().uuidString)", "metadata": {"name": "N", "brand": "B", "author": "A"},
+         "license": {"type": "MIT", "url": ""}, "sounds": {"default": {"down": ["1.wav"]}},
+         "source": "https://github.com/example/packs"}
+        """
+        let config = try JSONDecoder().decode(SoundpackConfig.self, from: Data(text.utf8))
+        #expect(config.source == nil)
+        #expect(config.metadata.name == "N")
+        let partial = text.replacingOccurrences(of: #""https://github.com/example/packs""#, with: #"{"url": "x"}"#)
+        #expect(try JSONDecoder().decode(SoundpackConfig.self, from: Data(partial.utf8)).source == nil)
+    }
+
+    @Test func replacedAudioIsFingerprintedAgain() throws {
+        defer { cleanUp() }
+        let pack = try #require(try importer.importPack(from: try makeThockPack(named: "p", id: nil, seed: 91)).importedPack)
+        let folder = library.appendingPathComponent(pack.id.uuidString)
+        let before = try #require(PackFingerprinter.load(packFolder: folder))
+
+        // Same config, different recording (and a different size, so the stamp must change)
+        try ClickAudio.writeWAV(ClickAudio.click(seed: 92, lengthMs: 150), to: folder.appendingPathComponent("1.wav"))
+        let after = try #require(PackFingerprinter.load(packFolder: folder))
+        #expect(after.audioDigest != before.audioDigest)
+        #expect(AudioFingerprint.similarity(after.fingerprint, before.fingerprint) < 1)
+    }
+
+    @Test func findsALicenceAtTheRepositoryRoot() throws {
+        defer { cleanUp() }
+        let repo = root.appendingPathComponent("wayclick_soundpacks", isDirectory: true)
+        let pack = repo.appendingPathComponent("packs/tealios", isDirectory: true)
+        try ClickAudio.writeWAV(ClickAudio.click(seed: 93), to: pack.appendingPathComponent("key.wav"))
+        try ImportFixtures.write(#"{"defaults": ["key.wav"], "mappings": {"30": "key.wav"}}"#,
+                                 to: pack.appendingPathComponent("config.json"))
+        try ImportFixtures.write("GNU GENERAL PUBLIC LICENSE\n   Version 2, June 1991\n",
+                                 to: repo.appendingPathComponent("LICENSE"))
+
+        #expect(SoundpackImporter.licenseFile(from: pack, upTo: repo)?.lastPathComponent == "LICENSE")
+        #expect(SoundpackImporter.licenseFile(from: pack, upTo: pack) == nil)
+
+        let result = try importer.importPack(from: repo)
+        let imported = try #require(result.importedPack)
+        #expect(!result.warnings.contains(.licenseUnknown))
+        #expect(try installedConfig(imported).license.type == "GPL-2.0")
+    }
 }

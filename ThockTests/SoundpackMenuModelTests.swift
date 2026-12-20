@@ -108,6 +108,38 @@ struct SoundpackMenuModelTests {
         #expect(listed.map(\.name) == ["Yak", "Cat", "Zed", "Amp"])
     }
 
+    @Test func nextAndPreviousFollowTheListedOrderAcrossSourcesAndBrands() throws {
+        let packs = [
+            item("Cherry Red", brand: "Cherry", source: .registry),
+            item("Topre 45", brand: "Topre", source: .registry),
+            item("Gateron Ink", brand: "Gateron", source: .imported),
+            item("Unbranded", brand: "", source: .imported),
+            item("Akko Jelly", brand: "Akko", source: .imported),
+            item("Box Jade", brand: "Kailh", source: .imported),
+            item("Mine", brand: "", source: .custom),
+            item("Alps", brand: "Alps", source: .custom),
+        ]
+        // A threshold of 2 splits the imported group into brand submenus plus an unbranded pack
+        let model = SoundpackMenuModel(items: packs, category: "keyboard", currentId: nil, brandGroupingThreshold: 2)
+        let listed = model.groups.flatMap(\.allItems).map(\.soundpack)
+        #expect(listed.map(\.name) == ["Cherry Red", "Topre 45", "Akko Jelly", "Gateron Ink", "Box Jade",
+                                        "Unbranded", "Alps", "Mine"])
+
+        let sources = Dictionary(uniqueKeysWithValues: packs.map { ($0.id, $0.source) })
+        let all = packs.map(\.soundpack)
+        #expect(SoundpackCycle.menuOrder(all, sources: sources) == listed)
+        // Stepping visits every pack in the listed order and wraps
+        var current = try #require(listed.first)
+        var visited = [current]
+        for _ in 1..<listed.count {
+            current = try #require(SoundpackCycle.step(from: current, in: all, direction: .next, sources: sources))
+            visited.append(current)
+        }
+        #expect(visited == listed)
+        #expect(SoundpackCycle.step(from: listed[2], in: all, direction: .previous, sources: sources) == listed[1])
+        #expect(SoundpackCycle.step(from: listed.last, in: all, direction: .next, sources: sources) == listed.first)
+    }
+
     @Test func marksTheGroupAndBrandHoldingTheCurrentPack() {
         let packs = (0..<4).map { item("P\($0)", brand: $0 < 2 ? "One" : "Two", source: .registry) }
         let other = item("Other", source: .custom)

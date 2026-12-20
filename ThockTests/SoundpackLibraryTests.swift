@@ -430,6 +430,7 @@ struct SoundpackLibraryStoreTests {
         try LibraryFixtures.writePack(in: setup.library, id: customId, name: "Custom")
         setup.cache.save(ids: [registryId])
         setup.states.setFavorite(true, for: customId)
+        setup.states.setHidden(true, for: registryId)
         let store = setup.store()
         store.select(try #require(store.item(id: customId)))
 
@@ -438,13 +439,16 @@ struct SoundpackLibraryStoreTests {
         #expect(removedCustom)
         #expect(setup.recorder.recycled.map(\.lastPathComponent) == [customId.uuidString])
         #expect(setup.recorder.removedCategories == ["keyboard"])
-        #expect(setup.states.allStates()[customId] == nil)
+        // Trashed packs keep their state, so Put Back restores them as they were
+        #expect(setup.states.allStates()[customId]?.isFavorite == true)
         #expect(store.item(id: customId) == nil)
 
         let registry = try #require(store.item(id: registryId))
         let removedRegistry = await store.delete(registry)
         #expect(removedRegistry)
         #expect(setup.recorder.uninstalled.map(\.lastPathComponent) == [registryId.uuidString])
+        // An uninstalled registry pack starts fresh when it is installed again
+        #expect(setup.states.allStates()[registryId] == nil)
         // It was not the current pack, so the selection is left alone
         #expect(setup.recorder.removedCategories == ["keyboard"])
         #expect(store.items.isEmpty)

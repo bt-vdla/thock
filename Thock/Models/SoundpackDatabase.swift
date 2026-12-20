@@ -3,9 +3,22 @@ import OSLog
 
 struct SoundpackDatabase {
     let soundpacks: [Soundpack]
+    /// Packs whose config.json has an import `source`
+    let importedIds: Set<UUID>
     
     init() {
-        self.soundpacks = SoundpackDatabase.loadInstalled()
+        let loaded = SoundpackDatabase.loadInstalledWithSources()
+        self.soundpacks = loaded.packs
+        self.importedIds = loaded.importedIds
+    }
+    
+    /// Where each pack came from, as the menu groups them (`SoundpackSourceKind.classify`)
+    func sourceKinds(registryIds: Set<UUID> = RegistryManifestCache().load()) -> [UUID: SoundpackSourceKind] {
+        Dictionary(soundpacks.map { pack in
+            let kind: SoundpackSourceKind = registryIds.contains(pack.id)
+                ? .registry : (importedIds.contains(pack.id) ? .imported : .custom)
+            return (pack.id, kind)
+        }, uniquingKeysWith: { first, _ in first })
     }
     
     func getSoundpack(by id: UUID) -> Soundpack? {
@@ -27,13 +40,18 @@ struct SoundpackDatabase {
     }
     
     static func loadInstalled() -> [Soundpack] {
+        loadInstalledWithSources().packs
+    }
+    
+    private static func loadInstalledWithSources() -> (packs: [Soundpack], importedIds: Set<UUID>) {
         let basePath = FileManager.default
             .homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Thock/Soundpacks", isDirectory: true)
         
-        guard FileManager.default.fileExists(atPath: basePath.path) else { return [] }
+        guard FileManager.default.fileExists(atPath: basePath.path) else { return ([], []) }
         
         var result: [Soundpack] = []
+        var imported: Set<UUID> = []
         
         do {
             let subdirs = try FileManager.default.contentsOfDirectory(
@@ -47,6 +65,7 @@ struct SoundpackDatabase {
                       let config = try? JSONDecoder().decode(SoundpackConfig.self, from: data)
                 else { continue }
                 
+                if config.source != nil { imported.insert(config.id) }
                 result.append(Soundpack(
                     id: config.id,
                     name: config.metadata.name,
@@ -60,6 +79,6 @@ struct SoundpackDatabase {
             Logger.engine.error("Failed to load soundpacks: \(error)")
         }
         
-        return result
+        return (result, imported)
     }
 }

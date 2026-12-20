@@ -226,6 +226,9 @@ struct SoundpackFormatReadersTests {
         #expect(ImportKeyNames.uiohookCode(99) == .main("f16"))
         #expect(ImportKeyNames.evdevCode(99) == .secondary("f13"))
         #expect(ImportKeyNames.uiohookCode(3613) == .main("ctrlRight"))
+        // Insert only fills in for a missing Fn sound, as in the browser and evdev tables
+        #expect(ImportKeyNames.uiohookCode(3666) == .secondary("fn"))
+        #expect(ImportKeyNames.evdevCode(3666) == .secondary("fn"))
     }
 
     // MARK: - Names and licences
@@ -241,6 +244,16 @@ struct SoundpackFormatReadersTests {
         #expect(Readers.licenseType(fromText: "Creative Commons Attribution 4.0 International") == "CC-BY-4.0")
         #expect(Readers.licenseType(fromText: "\n  All rights reserved by me  \n") == "All rights reserved by me")
         #expect(Readers.licenseType(fromText: "") == nil)
+        #expect(Readers.licenseType(fromText: "GNU GENERAL PUBLIC LICENSE\n   Version 2, June 1991") == "GPL-2.0")
+        #expect(Readers.licenseType(fromText: "GNU GENERAL PUBLIC LICENSE\n   Version 3, 29 June 2007") == "GPL-3.0")
+        #expect(Readers.licenseType(fromText: """
+        GNU LESSER GENERAL PUBLIC LICENSE
+           Version 3, 29 June 2007
+        This version of the GNU Lesser General Public License incorporates
+        the terms and conditions of version 3 of the GNU General Public License
+        """) == "LGPL-3.0")
+        // A GPL text whose version can't be read is named by its first line, not guessed
+        #expect(Readers.licenseType(fromText: "GNU General Public License\nSee the website.") == "GNU General Public License")
         #expect(Readers.licenseURL(for: "CC0-1.0") == "https://spdx.org/licenses/CC0-1.0.html")
         #expect(Readers.licenseURL(for: "Unknown") == "")
         #expect(Readers.licenseURL(for: "All rights reserved") == "")

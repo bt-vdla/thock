@@ -204,6 +204,7 @@ enum SoundpackFormatReaders {
     /// else its first line
     static func licenseType(fromText text: String) -> String? {
         let lower = text.lowercased()
+        if let gnu = gnuLicenseType(lower) { return gnu }
         let known: [(String, String)] = [
             ("cc0", "CC0-1.0"), ("creative commons zero", "CC0-1.0"),
             ("attribution-noncommercial-sharealike 4.0", "CC-BY-NC-SA-4.0"),
@@ -211,11 +212,40 @@ enum SoundpackFormatReaders {
             ("attribution-sharealike 4.0", "CC-BY-SA-4.0"),
             ("attribution 4.0", "CC-BY-4.0"),
             ("mit license", "MIT"), ("permission is hereby granted, free of charge", "MIT"),
-            ("apache license", "Apache-2.0"), ("gnu general public license", "GPL-3.0"),
+            ("apache license", "Apache-2.0"),
             ("bsd 3-clause", "BSD-3-Clause"), ("the unlicense", "Unlicense"),
             ("this is free and unencumbered software", "Unlicense"),
         ]
         if let match = known.first(where: { lower.contains($0.0) }) { return match.1 }
+        return firstLine(of: text)
+    }
+
+    /// The SPDX id of a GNU licence text, nil when it isn't one or its version is unclear.
+    /// The LGPL is checked first: its text names the GPL it builds on, and GPL-2.0's own
+    /// text mentions no other version.
+    private static func gnuLicenseType(_ lower: String) -> String? {
+        let header = String(lower.prefix(400))
+        if lower.contains("gnu lesser general public license") || lower.contains("gnu library general public license") {
+            if names(version: "3", in: header) { return "LGPL-3.0" }
+            if header.contains("version 2.1") { return "LGPL-2.1" }
+            if header.contains("version 2") { return "LGPL-2.0" }
+            return nil
+        }
+        if lower.contains("gnu affero general public license") {
+            return names(version: "3", in: header) ? "AGPL-3.0" : nil
+        }
+        guard lower.contains("gnu general public license") else { return nil }
+        if names(version: "3", in: header) { return "GPL-3.0" }
+        if names(version: "2", in: header) { return "GPL-2.0" }
+        return nil
+    }
+
+    /// "Version 3", "v3" or "GPL-3" near the top of a licence text
+    private static func names(version: String, in header: String) -> Bool {
+        ["version \(version)", "v\(version)", "gpl-\(version)", "gplv\(version)"].contains { header.contains($0) }
+    }
+
+    private static func firstLine(of text: String) -> String? {
         let firstLine = text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty }

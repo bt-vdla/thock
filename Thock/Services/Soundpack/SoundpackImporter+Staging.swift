@@ -128,8 +128,9 @@ extension SoundpackImporter {
     // MARK: - Converted formats
 
     /// Renders every sound the plan names to WAV, deduplicated by content, and writes the
-    /// Thock config, licence and icon
-    func stageConverted(_ plan: ImportPlan, from root: URL, into stage: URL) throws -> StagedPack {
+    /// Thock config, licence and icon. `searchRoot` is the extracted archive or chosen folder
+    /// the pack was found in, where a repository's shared licence may sit.
+    func stageConverted(_ plan: ImportPlan, from root: URL, searchRoot: URL? = nil, into stage: URL) throws -> StagedPack {
         var result = StagedPack()
         var decoded: [String: DecodedAudio] = [:]
         var failed: Set<String> = []
@@ -192,7 +193,7 @@ extension SoundpackImporter {
 
         if !plan.unmappedKeys.isEmpty { result.warnings.append(.unmappedKeys(plan.unmappedKeys)) }
 
-        let licenseType = try stageLicense(plan, from: root, into: stage) ?? "Unknown"
+        let licenseType = try stageLicense(plan, from: root, searchRoot: searchRoot ?? root, into: stage) ?? "Unknown"
         if licenseType == "Unknown" { result.warnings.append(.licenseUnknown) }
         let icon = stageIcon(plan.icon, from: root, into: stage)
 
@@ -217,17 +218,37 @@ extension SoundpackImporter {
 
     /// Copies the pack's licence file and returns the licence's name: the one the source
     /// declares, else one read from the file
-    private func stageLicense(_ plan: ImportPlan, from root: URL, into stage: URL) throws -> String? {
-        let files = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        let licenseFile = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .first { Self.licenseFileNames.contains($0.lastPathComponent.lowercased()) }
+    private func stageLicense(_ plan: ImportPlan, from root: URL, searchRoot: URL, into stage: URL) throws -> String? {
         var fromText: String?
-        if let licenseFile, let url = PackFingerprinter.resolve(licenseFile.lastPathComponent, in: root),
+        if let url = Self.licenseFile(from: root, upTo: searchRoot),
            let data = try? Data(contentsOf: url), data.count < 1_000_000 {
             try data.write(to: stage.appendingPathComponent("LICENSE.txt"), options: .atomic)
             fromText = SoundpackFormatReaders.licenseType(fromText: String(decoding: data, as: UTF8.self))
         }
         return plan.license ?? fromText
+    }
+
+    /// The nearest licence file: in the pack's folder, else in each folder above it up to
+    /// and including `searchRoot`. Pack repositories often keep one licence at their root.
+    /// Never looks above `searchRoot`, and never follows a link out of it.
+    static func licenseFile(from packRoot: URL, upTo searchRoot: URL) -> URL? {
+        let top = searchRoot.standardizedFileURL.resolvingSymlinksInPath()
+        let topPath = top.path.hasSuffix("/") ? top.path : top.path + "/"
+        var folder = packRoot.standardizedFileURL.resolvingSymlinksInPath()
+        while true {
+            let isTop = folder.path == top.path
+            guard isTop || folder.path.hasPrefix(topPath) else { return nil }
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            let match = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .first { licenseFileNames.contains($0.lastPathComponent.lowercased()) }
+            if let match, let url = PackFingerprinter.resolve(match.lastPathComponent, in: folder),
+               url.path.hasPrefix(topPath) {
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
+                if values?.isRegularFile == true { return url }
+            }
+            if isTop { return nil }
+            folder = folder.deletingLastPathComponent()
+        }
     }
 
     /// Copies the pack's icon next to its config, returning the name it was copied as

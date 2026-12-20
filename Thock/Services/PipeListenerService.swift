@@ -5,8 +5,9 @@ final class PipeListenerService {
     static let shared = PipeListenerService()
     
     private let pipePath: String
-    /// Runs import and remove one at a time, off the main thread, so two imports never
-    /// race each other's duplicate check
+    /// Runs the CLI's imports and removes one at a time, off the main thread, in the order
+    /// they arrived. (Imports from anywhere, Settings included, are also serialised by
+    /// SoundpackImporter itself, which is what keeps duplicate checks from racing.)
     private let packCommandQueue = DispatchQueue(label: "dev.kamillobinski.Thock.cli-packs", qos: .userInitiated)
     
     private init() {
@@ -66,10 +67,8 @@ final class PipeListenerService {
                 fileHandle.closeFile()
                 
                 // Several CLI calls can land in one read: one command per line
-                if !data.isEmpty, let text = String(data: data, encoding: .utf8) {
-                    for line in PipeCommandParser.lines(in: text) {
-                        self.handle(command: line)
-                    }
+                for line in PipeCommandParser.lines(in: data) {
+                    self.handle(command: line)
                 }
                 
                 // Loop continues, reopens pipe
@@ -127,14 +126,19 @@ final class PipeListenerService {
         let force = arguments.contains(PipeCommandParser.forceFlag)
         let paths = arguments.filter { $0 != PipeCommandParser.forceFlag }
         
+        // Started before queueing, so the CLI keeps waiting while an earlier request runs
+        let heartbeat = CLIRequestHeartbeat(requestID: requestID, total: paths.count)
         packCommandQueue.async {
-            let report = CLIPackCommands().importPacks(paths: Array(paths), force: force, requestID: requestID)
-            Self.writeResult(report, requestID: requestID)
+            heartbeat.started()
+            let report = CLIPackCommands().importPacks(paths: Array(paths), force: force, requestID: requestID,
+                                                       progress: heartbeat.advance)
+            heartbeat.finish(with: report)
         }
     }
     
-    /// `remove <request-id> <uuid>`: moves an installed pack to the Trash, then lets the
-    /// engine pick another pack if it was in use.
+    /// `remove <request-id> <uuid>`: removes an installed pack as Settings does (a registry
+    /// pack is uninstalled and its user state cleared, any other moved to the Trash), then
+    /// lets the engine pick another pack if it was in use.
     private func handleRemoveCommand(components: [String]) {
         guard components.count == 3, PipeCommandParser.isValidRequestID(components[1]) else {
             Logger.cli.error("Invalid remove command. Usage: remove <request-id> <uuid>")
@@ -146,15 +150,21 @@ final class PipeListenerService {
             return
         }
         
+        let heartbeat = CLIRequestHeartbeat(requestID: requestID, total: 1)
         packCommandQueue.async {
+            heartbeat.started()
             let (report, removed) = CLIPackCommands().removePack(id: id, requestID: requestID)
             if let removed {
+                if !removed.wasTrashed {
+                    SoundpackUserStateStore.shared.removeState(for: removed.pack.id)
+                }
                 DispatchQueue.main.async {
-                    SoundpackEngine.shared.reloadAfterRemoval(for: removed.category)
+                    SoundpackEngine.shared.reloadAfterRemoval(for: removed.pack.category)
                     NotificationCenter.default.post(name: .soundpackLibraryDidChange, object: nil)
                 }
             }
-            Self.writeResult(report, requestID: requestID)
+            heartbeat.advance()
+            heartbeat.finish(with: report)
         }
     }
     

@@ -136,9 +136,24 @@ struct AudioFingerprintTests {
         #expect(AudioFingerprint.similarity(packA, AudioFingerprint(snippets: [])) == 0)
     }
 
+    @Test func aPackOfOneOrTwoSamplesIsNotADuplicateOverOneMatch() {
+        let keyboard = AudioFingerprint(snippets: (0..<40).compactMap { AudioFingerprint.snippet(fromMono: ClickAudio.click(seed: UInt64($0))) })
+        // A mouse pack whose left click happens to sound like one of the keys
+        let mouse = AudioFingerprint(snippets: [keyboard.snippets[7], AudioFingerprint.snippet(fromMono: ClickAudio.click(seed: 900))!])
+        let single = AudioFingerprint(snippets: [keyboard.snippets[3]])
+        #expect(!keyboard.isDuplicate(of: mouse))
+        #expect(!mouse.isDuplicate(of: keyboard))
+        #expect(!single.isDuplicate(of: keyboard))
+        // Symmetric
+        #expect(AudioFingerprint.similarity(keyboard, mouse) == AudioFingerprint.similarity(mouse, keyboard))
+        // Three twins in a small pack are enough
+        let small = AudioFingerprint(snippets: Array(keyboard.snippets.prefix(3)))
+        #expect(small.isDuplicate(of: keyboard))
+    }
+
     @Test func cacheRoundTrips() throws {
         let fingerprint = AudioFingerprint(snippets: (0..<3).compactMap { AudioFingerprint.snippet(fromMono: ClickAudio.click(seed: UInt64($0))) })
-        let cache = FingerprintCache(fingerprint: fingerprint, configDigest: "c", audioDigest: "a")
+        let cache = FingerprintCache(fingerprint: fingerprint, configDigest: "c", audioStamp: "s", audioDigest: "a")
         let decoded = try JSONDecoder().decode(FingerprintCache.self, from: JSONEncoder().encode(cache))
         let restored = try #require(decoded.fingerprint)
         #expect(restored.snippets.count == 3)

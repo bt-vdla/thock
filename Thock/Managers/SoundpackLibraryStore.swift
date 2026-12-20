@@ -217,6 +217,10 @@ final class SoundpackLibraryStore: ObservableObject {
 
     /// Uninstalls a registry pack (the registry can bring it back) and moves any other pack
     /// to the Trash. If it was current, another pack of its category takes over.
+    ///
+    /// A registry pack's favourite, hidden flag, rename and last-used date are cleared, so a
+    /// reinstall starts fresh. A trashed pack keeps them: the removal can be undone with Put
+    /// Back, and the pack then returns exactly as it was.
     @discardableResult
     func delete(_ item: SoundpackLibraryItem) async -> Bool {
         let wasCurrent = isCurrent(item)
@@ -232,7 +236,9 @@ final class SoundpackLibraryStore: ObservableObject {
             return false
         }
         Logger.soundpacks.info("Removed \(item.source.rawValue, privacy: .public) pack \(item.soundpack.name, privacy: .public)")
-        stateStore.removeState(for: item.id)
+        if item.source == .registry {
+            stateStore.removeState(for: item.id)
+        }
         if wasCurrent {
             actions.reloadAfterRemoval(item.category)
         }

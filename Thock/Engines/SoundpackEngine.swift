@@ -38,18 +38,21 @@ final class SoundpackEngine {
     
     // MARK: - Cycle
 
-    /// Applies the pack after (or before) the current one of `category`, in the menu bar's
-    /// order and skipping hidden packs. Used by the next/previous shortcuts and menu items.
-    /// Returns the pack applied, nil when there was nothing else to switch to.
+    /// Applies the pack after (or before) the current one of `category`, in the order the
+    /// menu bar lists them (source group, then brand, author and name; see
+    /// `SoundpackCycle.menuOrder`), skipping hidden packs. Used by the next/previous
+    /// shortcuts and menu items. Returns the pack applied, nil when there was nothing else to switch to.
     @discardableResult
     func cycle(_ category: String, direction: SoundpackCycle.Direction) -> Soundpack? {
         // Re-read the installed packs each time: packs can be added or removed while the
         // app runs (registry installs, imports, the custom folder)
-        let installed = SoundpackDatabase().getSoundpacks(for: category)
+        let db = SoundpackDatabase()
+        let installed = db.getSoundpacks(for: category)
         let current = category == "mouse" ? getCurrentMouseSoundpack() : getCurrentKeyboardSoundpack()
         let states = SoundpackUserStateStore.shared
         guard let target = SoundpackCycle.step(from: current, in: installed, direction: direction,
-                                               hidden: states.hiddenIds, displayNames: states.displayNames),
+                                               hidden: states.hiddenIds, displayNames: states.displayNames,
+                                               sources: db.sourceKinds()),
               target != current else { return nil }
         if category == "mouse" {
             applyMouse(soundpack: target)

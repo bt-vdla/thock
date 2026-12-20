@@ -37,6 +37,20 @@ enum PackFingerprinter {
         return hexDigest(Data(digests.joined(separator: "\n").utf8))
     }
 
+    /// Digest of the name, size and modification date of every file the pack plays, cheap
+    /// enough to check on every load. A file that is missing still counts, by name.
+    static func audioStamp(packFolder: URL, config: SoundpackConfig) -> String {
+        let lines = audioFiles(of: config).map { file -> String in
+            guard let url = resolve(file, in: packFolder),
+                  let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else {
+                return "\(file)\t-"
+            }
+            let modified = values.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
+            return "\(file)\t\(values.fileSize ?? -1)\t\(modified)"
+        }
+        return hexDigest(Data(lines.joined(separator: "\n").utf8))
+    }
+
     static func compute(packFolder: URL, config: SoundpackConfig) -> AudioFingerprint {
         let snippets = fingerprintFiles(of: config).compactMap { file -> [Float]? in
             guard let url = resolve(file, in: packFolder), let audio = ImportAudio.decode(url: url) else { return nil }
@@ -45,25 +59,29 @@ enum PackFingerprinter {
         return AudioFingerprint(snippets: snippets)
     }
 
-    /// The pack's fingerprint and audio digest, from `fingerprint.json` when it is current,
-    /// otherwise computed and written there
+    /// The pack's fingerprint and audio digest, from `fingerprint.json` when it is current
+    /// (same config.json, and audio files of the same names, sizes and dates), otherwise
+    /// computed and written there
     static func load(packFolder: URL) -> (config: SoundpackConfig, fingerprint: AudioFingerprint, audioDigest: String)? {
         let configURL = packFolder.appendingPathComponent("config.json")
         guard let configData = try? Data(contentsOf: configURL),
               let config = try? JSONDecoder().decode(SoundpackConfig.self, from: configData) else { return nil }
         let configDigest = hexDigest(configData)
+        let audioStamp = audioStamp(packFolder: packFolder, config: config)
         let cacheURL = packFolder.appendingPathComponent(FingerprintCache.fileName)
 
         if let data = try? Data(contentsOf: cacheURL),
            let cache = try? JSONDecoder().decode(FingerprintCache.self, from: data),
            cache.configDigest == configDigest,
+           cache.audioStamp == audioStamp,
            let fingerprint = cache.fingerprint {
             return (config, fingerprint, cache.audioDigest)
         }
 
         let fingerprint = compute(packFolder: packFolder, config: config)
         let audioDigest = audioDigest(packFolder: packFolder, config: config)
-        let cache = FingerprintCache(fingerprint: fingerprint, configDigest: configDigest, audioDigest: audioDigest)
+        let cache = FingerprintCache(fingerprint: fingerprint, configDigest: configDigest,
+                                     audioStamp: audioStamp, audioDigest: audioDigest)
         do {
             try JSONEncoder().encode(cache).write(to: cacheURL, options: .atomic)
         } catch {

@@ -7,6 +7,21 @@ struct SoundpackConfig: Decodable {
     let sounds: [String: KeySound]
     /// Where an imported pack came from; absent on packs made for Thock
     let source: SoundpackSource?
+
+    /// `source` is read leniently: packs made elsewhere may use the key for something else
+    /// (a URL string, say), and that must not stop the pack from loading.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        metadata = try container.decode(SoundpackConfigMetadata.self, forKey: .metadata)
+        license = try container.decode(License.self, forKey: .license)
+        sounds = try container.decode([String: KeySound].self, forKey: .sounds)
+        source = try? container.decodeIfPresent(SoundpackSource.self, forKey: .source)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, metadata, license, sounds, source
+    }
     
     /// Sounds for a key press, from the first name in `keys` (most specific first, see
     /// `KeyMapper.soundKeys(for:)`) that has any. An entry with an empty or missing `down`
